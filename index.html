@@ -141,6 +141,7 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 
 /* decks */
 .rdy{color:var(--accent)}
+.dsort{margin:8px 0 0}
 .dsearch{width:100%;min-height:44px;margin:12px 0 0;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:inherit;font-size:16px}
 .deckrow.ready{border:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface))}
 .deckrow.ready .dn{font-weight:700}
@@ -1511,12 +1512,31 @@ function tagSheetHtml(){
   return '<div class="sheet-bg" data-act="close-sheet"></div><div class="sheet pick" role="dialog" aria-label="Tag moods">'
     +'<div class="sheet-head"><h3 class="h3">'+title+'</h3><button class="btn" data-act="close-sheet">Close</button></div>'+body+'</div>';
 }
+var DSORTS=[['ready','Ready first'],['most','Most songs'],['fewest','Fewest songs'],['az','Name A to Z'],['za','Name Z to A'],['mup','Mood, low to high'],['mdown','Mood, high to low'],['new','Newest'],['old','Oldest']];
+function dsortGet(){try{var v=localStorage.getItem('crate-dsort');if(DSORTS.some(function(x){return x[0]===v}))return v}catch(e){}return 'ready'}
+function sortDecks(list,plain){
+  var k=dsortGet(),a=list.map(function(d,i){return {d:d,i:i}});
+  var nm=function(d){return (d.name||'Untitled deck').toLowerCase()};
+  var cmp={
+    ready:function(x,y){return (deckReady(y.d)?1:0)-(deckReady(x.d)?1:0)||x.i-y.i},
+    most:function(x,y){return y.d.ids.length-x.d.ids.length||x.i-y.i},
+    fewest:function(x,y){return x.d.ids.length-y.d.ids.length||x.i-y.i},
+    az:function(x,y){return nm(x.d).localeCompare(nm(y.d),undefined,{numeric:true})||x.i-y.i},
+    za:function(x,y){return nm(y.d).localeCompare(nm(x.d),undefined,{numeric:true})||x.i-y.i},
+    mup:function(x,y){return moodRank(x.d)-moodRank(y.d)||nm(x.d).localeCompare(nm(y.d))||x.i-y.i},
+    mdown:function(x,y){var rx=moodRank(x.d),ry=moodRank(y.d);if(rx===99)rx=-1;if(ry===99)ry=-1;return ry-rx||nm(x.d).localeCompare(nm(y.d))||x.i-y.i},
+    'new':function(x,y){return y.d.id-x.d.id},
+    old:function(x,y){return x.d.id-y.d.id}
+  };
+  return a.sort(cmp[k]).map(function(x){return x.d});
+}
+function dsortHtml(){var k=dsortGet();return '<select id="dsort" class="dsort" aria-label="Sort decks">'+DSORTS.map(function(x){return '<option value="'+x[0]+'"'+(x[0]===k?' selected':'')+'>Sort: '+x[1]+'</option>'}).join('')+'</select>'}
 function viewDecks(){
   if(ST.deckId)return viewDeck();
   var act=S.decks.filter(function(d){return !d.ex}),done=S.decks.filter(function(d){return d.ex});
-  act=act.filter(function(d){return deckReady(d)}).concat(act.filter(function(d){return !deckReady(d)}));
+  act=sortDecks(act);done=sortDecks(done,true);
   return '<div class="row-head"><h2 class="h2">Decks</h2><button class="btn primary" data-act="new-deck">New deck</button></div>'
-    +'<input id="dsearch" class="dsearch" type="search" placeholder="Search decks, songs or artists" value="'+esc(ST.dq||'')+'" autocomplete="off" aria-label="Search decks">'
+    +'<input id="dsearch" class="dsearch" type="search" placeholder="Search decks, songs or artists" value="'+esc(ST.dq||'')+'" autocomplete="off" aria-label="Search decks">'+dsortHtml()
     +'<p class="sub">Every deck is a playlist of up to '+DECK_MAX+' songs. The bar shows its genre mix. From '+EXPORT_MIN+' songs a deck is ready to export, and you can keep adding up to '+DECK_MAX+'.</p>'+splitHtml()
     +(function(){var n=untaggedDecks().length;return n?'<button class="btn" style="width:100%;margin:12px 0 0" data-act="tag-open">Tag moods ('+n+' without one)</button>':''})()
     +(function(){var n=fusePairs().length;return n?'<button class="btn" style="width:100%;margin:12px 0 0" data-act="fuse-open">Fuse similar decks ('+n+(n===1?' pair':' pairs')+')</button>':''})()
@@ -2418,6 +2438,7 @@ document.addEventListener('input',function(e){
 });
 document.addEventListener('change',function(e){
   if(e.target.id==='sort'){ST.sort=e.target.value;renderGrid()}
+  else if(e.target.id==='dsort'){try{localStorage.setItem('crate-dsort',e.target.value)}catch(x){}render()}
   else if(e.target.id==='rmood'){var rc=curCardId();if(rc)fillRing(rc,false)}
 });
 document.addEventListener('keydown',function(e){
