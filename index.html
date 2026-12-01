@@ -197,6 +197,8 @@ input.deckname{font:800 28px/1.1 var(--font-display);letter-spacing:-.015em;back
 .sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .addlist{list-style:none;margin:12px 0 0;padding:0;overflow-y:auto;flex:1;min-height:0;display:grid;gap:8px;align-content:start}
 .arow{display:flex;align-items:center;gap:10px;padding:6px 0}
+.arow.playing{box-shadow:inset 3px 0 0 hsl(var(--gh,170) 60% 55%)}
+.trk,.arow,.cardbtn{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 
 /* full screen overlay: pack opening and the sort screen */
 .ov{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;overflow-y:auto;
@@ -729,7 +731,7 @@ function updatePlayUi(){
   var b=$('#playbtn');if(b)b.textContent=isPlaying()?'❚❚ Pause':'▶︎ Play';
   var q=$('#eq');if(q)q.classList.toggle('on',isPlaying());
   var now=CLIP.playing?CLIP.id:(snd.playing?snd.id:null);
-  document.querySelectorAll('.trk[data-id]').forEach(function(r){r.classList.toggle('playing',now!==null&&r.dataset.id===String(now))});
+  document.querySelectorAll('.trk[data-id],.arow[data-id]').forEach(function(r){r.classList.toggle('playing',now!==null&&r.dataset.id===String(now))});
 }
 function rowPlay(sid){
   var now=CLIP.playing?CLIP.id:(snd.playing?snd.id:null);
@@ -1643,7 +1645,7 @@ function junkSheetHtml(){
   var ids=junkIds();
   var rows=ids.map(function(id){
     var s=SONGS[id];
-    return '<li class="arow">'+thumb(id)+'<span class="tt"><b>'+esc(s.t)+'</b><span>'+esc(s.a)+' · '+esc(s.g)+'</span></span>'
+    return '<li class="arow" data-id="'+id+'">'+thumb(id)+'<span class="tt"><b>'+esc(s.t)+'</b><span>'+esc(s.a)+' · '+esc(s.g)+'</span></span>'
       +'<span class="mv"><button class="btn" data-act="junk-restore" data-id="'+id+'">Restore</button><button class="btn danger" data-act="junk-delete" data-id="'+id+'" aria-label="Delete for good">Delete</button></span></li>';
   }).join('');
   return '<div class="sheet-bg" data-act="close-sheet"></div><div class="sheet tall" role="dialog" aria-label="Junk">'
@@ -1734,7 +1736,7 @@ function addRows(){
   if(!ids.length)return '<li class="empty">'+(q?'No cards match.':'Every card you own is already in this deck.')+'</li>';
   return ids.map(function(id){
     var s=SONGS[id],od=deckOf(id);
-    return '<li class="arow">'+thumb(id)+'<span class="tt"><b>'+esc(s.t)+'</b><span>'+esc(s.a)+' · '+esc(s.g)+(od?' · in '+esc(od.name||'Untitled deck'):'')+'</span></span><button class="btn" data-act="add-one" data-id="'+id+'">'+(od?'Move here':'Add')+'</button></li>';
+    return '<li class="arow" data-id="'+id+'">'+thumb(id)+'<span class="tt"><b>'+esc(s.t)+'</b><span>'+esc(s.a)+' · '+esc(s.g)+(od?' · in '+esc(od.name||'Untitled deck'):'')+'</span></span><button class="btn" data-act="add-one" data-id="'+id+'">'+(od?'Move here':'Add')+'</button></li>';
   }).join('');
 }
 function pickSheetHtml(){
@@ -2212,6 +2214,35 @@ function holdPlay(did){
   sndStop();if(!clipPlay(sid))sndStart(sid);updatePlayUi();
   var o=SONGS[sid];toast((o?o.t+' · '+o.a:'Playing')+' ('+(d.name||'Untitled deck')+')');
 }
+/* Universal hold-to-preview: press and hold any listed song (rows, add-songs rows, library cards) to hear it while held. Letting go stops it. */
+var HOLD_MS=350;
+var HP={t:null,x:0,y:0,on:false,sup:false,supT:null};
+function hpClear(){clearTimeout(HP.t);HP.t=null}
+function hpEnd(){
+  hpClear();
+  if(HP.on){HP.on=false;sndStop();updatePlayUi()}
+}
+document.addEventListener('pointerdown',function(e){
+  if(e.pointerType==='mouse'&&e.button!==0)return;
+  var r=e.target.closest&&e.target.closest('.trk[data-id],.arow[data-id],.cardbtn[data-id]');if(!r)return;
+  var bt=e.target.closest('button');
+  if(bt&&!bt.classList.contains('thumbbtn')&&!bt.classList.contains('cardbtn'))return;
+  var sid=r.dataset.id;if(!sid||!SONGS[sid])return;
+  HP.x=e.clientX;HP.y=e.clientY;hpClear();
+  HP.t=setTimeout(function(){
+    HP.t=null;HP.on=true;HP.sup=true;clearTimeout(HP.supT);
+    sndStop();if(!clipPlay(sid))sndStart(sid);updatePlayUi();
+    var o=SONGS[sid];if(o)toast(o.t+' · '+o.a);
+  },HOLD_MS);
+},true);
+document.addEventListener('pointermove',function(e){if(HP.t&&(Math.abs(e.clientX-HP.x)>10||Math.abs(e.clientY-HP.y)>10))hpClear()},true);
+['pointerup','pointercancel'].forEach(function(n){document.addEventListener(n,function(){hpEnd();if(HP.sup){clearTimeout(HP.supT);HP.supT=setTimeout(function(){HP.sup=false},400)}},true)});
+document.addEventListener('scroll',hpClear,true);
+document.addEventListener('contextmenu',function(e){if(e.target.closest&&e.target.closest('.trk,.arow,.cardbtn'))e.preventDefault()},true);
+/* the click that follows a hold must not also toggle playback or open the card */
+document.addEventListener('click',function(e){
+  if(HP.sup&&e.target.closest&&e.target.closest('.trk[data-id],.arow[data-id],.cardbtn[data-id]')){HP.sup=false;e.stopPropagation();e.preventDefault()}
+},true);
 /* (the old hold-to-peek sheet is still reachable code-wise but no longer opened from a hold) */
 var LP={t:null,x:0,y:0,sup:false,supT:null};
 function lpClear(){clearTimeout(LP.t);LP.t=null}
