@@ -370,6 +370,7 @@ input.deckname{font:800 28px/1.1 var(--font-display);letter-spacing:-.015em;back
 .deckrow.mood{border-left:6px solid hsl(var(--mh) 65% 55%)}
 .ov:has(#radial) .rit.mood{border-left:6px solid hsl(var(--mh) 65% 58%)}
 .rit[hidden],.recwrap[hidden]{display:none!important}
+.rit .rm{display:block;width:100%;margin-top:3px;font:500 11px/1.2 var(--font-body);opacity:.9;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rit{border:1.5px solid var(--line);background:var(--surface-2);color:var(--fg);text-align:center}
 .ring.still .rit{animation:none}
 .rl{display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
@@ -1880,14 +1881,14 @@ function recHead(){
 }
 function ringHtml(id){
   var items=[];
-  S.decks.filter(deckOpen).forEach(function(d){items.push({k:'deck',id:d.id,r:moodRank(d),m:moodOf(d),s:((d.name||'')+' '+(moodOf(d)?moodOf(d).n:'')+' '+d.ids.map(function(x){return SONGS[x]?SONGS[x].a:''}).join(' ')).toLowerCase(),label:d.name||'Untitled deck',on:d.ids.indexOf(id)>=0,n:d.ids.length,last:d.ids.slice(-2).reverse().map(function(x){return SONGS[x]?SONGS[x].t:''}).filter(Boolean)})});
+  S.decks.filter(deckOpen).forEach(function(d){items.push({k:'deck',id:d.id,r:moodRank(d),m:moodOf(d),s:((d.name||'')+' '+(moodOf(d)?moodOf(d).n:'')+' '+d.ids.map(function(x){return SONGS[x]?SONGS[x].a:''}).join(' ')).toLowerCase(),label:d.name||'Untitled deck',on:d.ids.indexOf(id)>=0,n:d.ids.length,last:d.ids.slice(-2).reverse().map(function(x){return SONGS[x]?SONGS[x].t:''}).filter(Boolean),ti:d.ids.map(function(x){return SONGS[x]?SONGS[x].t:''}).filter(Boolean).join('\u001f')})});
   var sl=(typeof ST.rmood==='number')?ST.rmood:null;
   /* slider on: the chosen mood's decks come first (right after Recommended), then the nearest moods, untagged last */
   function dist(it){return sl===null?0:(it.m?Math.abs(it.r-sl):99)}
   items=items.map(function(it,i){it.i=i;return it}).sort(function(p,q){return dist(p)-dist(q)||p.r-q.r||p.i-q.i});
   var recs=recDecks(id);
   function tile(it,k,cls){
-    return '<button class="rit '+it.k+(it.on?' on':'')+(it.m?' mood':'')+(cls||'')+'" data-s="'+esc(it.s)+'" data-act="ring-'+it.k+'"'+(it.k==='deck'?' data-id="'+it.id+'" aria-pressed="'+(it.on?'true':'false')+'"':'')
+    return '<button class="rit '+it.k+(it.on?' on':'')+(it.m?' mood':'')+(cls||'')+'" data-s="'+esc(it.s)+'"'+(it.ti?' data-ti="'+esc(it.ti)+'"':'')+' data-act="ring-'+it.k+'"'+(it.k==='deck'?' data-id="'+it.id+'" aria-pressed="'+(it.on?'true':'false')+'"':'')
       +' style="--k:'+k+(it.m?';--mh:'+it.m.h:'')+'"><span class="rl">'+esc(it.label)+'</span>'+(it.k==='deck'?'<span class="rc">'+it.n+'/'+DECK_MAX+(it.m?' · '+it.m.n:'')+'</span>':'')+(it.k==='deck'&&it.last&&it.last.length?'<span class="rs">'+it.last.map(function(t){return '<i>'+esc(t)+'</i>'}).join('')+'</span>':'')+'</button>';
   }
   var html='';
@@ -1901,10 +1902,16 @@ function ringHtml(id){
 function filterRing(){
   var ring=$('#ring');if(!ring)return;
   var q=(ST.rq||'').trim().toLowerCase(),hit=0;
-  ring.querySelectorAll('.rit').forEach(function(t){var m=!q||(t.dataset.s||'').indexOf(q)>=0;t.hidden=!m;if(m&&!t.closest('.recwrap'))hit++});
+  ring.querySelectorAll('.rit').forEach(function(t){
+    var m=!q||(t.dataset.s||'').indexOf(q)>=0,songs=[],old=t.querySelector('.rm');
+    if(old)old.remove();
+    /* no playlist or artist hit: look at song titles and say which songs matched */
+    if(q&&!m&&t.dataset.ti){songs=t.dataset.ti.split('\u001f').filter(function(x){return x.toLowerCase().indexOf(q)>=0});if(songs.length)m=true}
+    if(songs.length){var sp=document.createElement('span');sp.className='rm';sp.textContent='♪ '+songs[0]+(songs.length>1?' +'+(songs.length-1)+' more':'');t.appendChild(sp)}
+    t.hidden=!m;if(m&&!t.closest('.recwrap'))hit++});
   var rw=ring.querySelector('.recwrap');if(rw)rw.hidden=!!q;
   var nm=ring.querySelector('.rnone');
-  if(q&&!hit){if(!nm){nm=document.createElement('p');nm.className='rnone empty';nm.textContent='No playlist or artist matches.';ring.appendChild(nm)}}
+  if(q&&!hit){if(!nm){nm=document.createElement('p');nm.className='rnone empty';nm.textContent='No playlist, artist or song matches.';ring.appendChild(nm)}}
   else if(nm)nm.remove();
 }
 function fillRing(id,still){
@@ -2049,7 +2056,7 @@ function renderOverlay0(){
     var id=ST.radial.id;
     var rq=ST.radial.q,pos=rq?rq.indexOf(id)+1:0;
     el.innerHTML='<div class="ov"><div class="ov-top"><button class="btn ghost" data-act="close-radial">Close</button>'+(rq&&pos?'<span class="mono">Card '+pos+' of '+rq.length+'</span>':'')+autoChip()+'</div>'
-      +'<div class="stage"><div class="radial" id="radial"><div class="rwrap"><input id="rsearch" class="rsearch" type="search" placeholder="Search playlists or artists" value="'+esc(ST.rq||'')+'" autocomplete="off" aria-label="Search playlists"><div class="ring" id="ring"></div></div><div class="cwrap"><div class="cin">'+card(id,0,'<div class="pv" id="pv">'+pvHtml(id)+'</div>')+'</div></div></div></div>'
+      +'<div class="stage"><div class="radial" id="radial"><div class="rwrap"><input id="rsearch" class="rsearch" type="search" placeholder="Search playlists, artists or songs" value="'+esc(ST.rq||'')+'" autocomplete="off" aria-label="Search playlists, artists or songs"><div class="ring" id="ring"></div></div><div class="cwrap"><div class="cin">'+card(id,0,'<div class="pv" id="pv">'+pvHtml(id)+'</div>')+'</div></div></div></div>'
       +'<div class="dock">'
       +(ST.radial.q?(nextInQueue()===null?'<button class="btn" data-act="next-song" disabled>Last card reached</button>':'<button class="btn primary" data-act="next-song">Next song</button>'):'')+sortRowHtml()+'</div></div>';
     fillRing(id,false);
@@ -2065,7 +2072,7 @@ function renderOverlay0(){
     var c=o.cards[o.i],last=o.i===o.cards.length-1;
     var dots=o.cards.map(function(_,k){return '<i class="'+(k<=o.i?'on':'')+'"></i>'}).join('');
     el.innerHTML='<div class="ov"><div class="ov-top"><span class="mono">Card '+(o.i+1)+' of '+o.cards.length+'</span><span class="tr">'+autoChip()+'<button class="btn ghost" data-act="skip">Skip rest</button></span></div>'
-      +'<div class="stage"><div class="radial" id="radial"><div class="rwrap"><input id="rsearch" class="rsearch" type="search" placeholder="Search playlists or artists" value="'+esc(ST.rq||'')+'" autocomplete="off" aria-label="Search playlists"><div class="ring" id="ring"></div></div>'
+      +'<div class="stage"><div class="radial" id="radial"><div class="rwrap"><input id="rsearch" class="rsearch" type="search" placeholder="Search playlists, artists or songs" value="'+esc(ST.rq||'')+'" autocomplete="off" aria-label="Search playlists, artists or songs"><div class="ring" id="ring"></div></div>'
       +'<div class="cwrap"><div class="cin">'+card(c.id,0,'<div class="pv" id="pv">'+pvHtml(c.id)+'</div>')+'</div></div></div></div>'
       +'<div class="dock">'
       +'<button class="btn primary" id="nextbtn" data-act="next">'+(last?'Finish':'Next card')+'</button>'+sortRowHtml()+'</div>'
