@@ -37,10 +37,11 @@ ytmap.json            Spotify id -> exact YouTube video id, {spotifyId: [videoId
 cloud-sync.gs         Google Apps Script, single-user cloud save (older)
 cloud-sync-multi.gs   Google Apps Script, per-person cloud saves (newer)
 tools/                Mac-side Python scripts that do the lookups the browser cannot (section 7)
+server/               Optional queue server for Listen in YouTube Music, runs on the home Ubuntu box in Docker (server/README.md)
 .gitignore            __pycache__ and *.pyc only
 ```
 
-There is no build step, no package manager, no framework and no server. Editing `index.html` and pushing to `main` deploys the site. GitHub Pages serves the repo root.
+There is no build step, no package manager and no framework. The site itself needs no server (the optional `server/` is only for Listen in YouTube Music). Editing `index.html` and pushing to `main` deploys the site. GitHub Pages serves the repo root.
 
 ---
 
@@ -129,7 +130,7 @@ Rules enforced by the code: a song is in at most one deck (`leaveOtherDecks`); `
 * **Sort screen / radial menu**: per card, choose a deck, "+ New deck", Junk, or Recycle (puts the card back into a new pack to sort later). A bottom row has `+ New deck`, `Junk`, `Recycle`. "Next song" and an auto advance toggle step through unsorted cards.
 * **Cards**: the collection grid. Filters: All, Unsorted, and per genre. Sort: Newest, Genre, Title A to Z, Artist A to Z. Search.
 * **Decks**: list with search and a **sort menu** (Ready first, Most songs, Fewest songs, Name A to Z, Name Z to A, Mood low to high, Mood high to low, Newest, Oldest; stored in `crate-dsort`). Buttons: New deck, Tag moods, Fuse similar decks. Deck page: rename, add songs, remove, move, mood picker, Split by artist (30+ songs), export, archive.
-* **Listen**: pick a mood ("Any mood" shows three decks from three different moods). Needs decks with at least `LISTEN_MIN` (20) songs. Plays a deck shuffled in YouTube; "Open in" toggles regular YouTube vs YouTube Music.
+* **Listen**: pick a mood ("Any mood" shows three decks from three different moods). Needs decks with at least `LISTEN_MIN` (20) songs. Plays a deck shuffled. "Open in" toggles regular YouTube vs YouTube Music. Plain `music.youtube.com/watch_videos` queues do not work, so YouTube Music mode needs the optional queue server (`server/README.md`, More tab, "YouTube Music queue server"; settings in localStorage `crate-queue`, per device). With it on, Play shuffled sends the shuffled ids to the server, which makes a private YouTube Music playlist and returns a link; a "last queue" card with an Open button stays on the Listen page. If the server is unreachable or its login expired, the app opens a regular YouTube queue instead.
 * **Roadtrips**: builds a long playlist (by hours) from several decks, ordered low to high energy, high to low, or deck by deck, filtered by mood.
 * **More**: library sync status, backup save and load, cloud sync setup, junk list, reset.
 
@@ -262,6 +263,7 @@ The same shape works for `run-genre-retag.command` (script `genre_retag.py`), `r
 * The **Last.fm API key and secret** live only in `~/.lastfm_key` on the Mac. Never put them in the repo or in chat.
 * **YouTube login headers** (`ytm-headers.txt`) are converted and deleted by `yt_playlists.py`. Never read, paste or commit them.
 * The **cloud sync secret word and Web app URL** live in the app's local storage and the Apps Script, not in the repo.
+* The **queue server secret word** is in `server/.env` on the server and in the app's local storage; the **YouTube Music login file** (`server/data/headers_auth.json`) lives only on the server. Both are git-ignored. Never read, paste or commit them.
 
 ---
 
@@ -324,5 +326,7 @@ These are Aaron's standing preferences for how the work is done:
 * Deck cap 50, export from 30, split by artist with naming sheet, Add songs includes other decks.
 * Listen "Any mood" with three distinct moods, mood-weighted fuse.
 * Deck sort menu, genre cleanup (Other, blank, inconsistent labels), duplicate removal.
+* Hold any listed song to preview it; sort-screen search also matches song titles.
+* Optional queue server (`server/`) so Listen can start in YouTube Music.
 
 `git log` has the full history (about 105 commits).

@@ -1,0 +1,10 @@
+services:
+  crate-queue:
+    build: .
+    container_name: crate-queue
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:8099:8099"   # only this machine; Tailscale Serve puts HTTPS in front
+    volumes:
+      - ./data:/data

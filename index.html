@@ -905,7 +905,7 @@ function spotBox(){
 function viewMore(){
   return '<h2 class="h2">More</h2>'
     +'<p class="sub">Library sync, backups and reset.</p>'
-    +cloudBox()+junkBox()+syncBox()+backupBox()
+    +cloudBox()+qsBox()+junkBox()+syncBox()+backupBox()
     +'<div><button class="linkbtn" data-act="reset">'+(ST.confirmReset?'Tap again to clear all cards, decks and packs on this device':'Start over on this device')+'</button></div>';
 }
 function ago(ms){
@@ -1581,6 +1581,81 @@ function viewDeck(){
     +'<textarea id="export" class="export" readonly hidden rows="8" aria-label="Playlist text"></textarea>'
     +(d.ids.length?'<ol class="tracks">'+rows+'</ol>':'<p class="empty" style="margin-top:12px">Empty deck. Tap Add songs to pull cards from your collection.</p>');
 }
+/* ---------- YouTube Music queue server (optional, runs on your own machine; see server/README.md) ---------- */
+/* Listen sends the shuffled song ids to it; it makes a private playlist in YouTube Music and gives back a link that plays it.
+   Settings live outside the saved deck state (this device only). If the server cannot be reached, Listen falls back to a regular YouTube queue. */
+var QS_KEY='crate-queue',QS={busy:0};
+function qsCfg(){try{var c=JSON.parse(localStorage.getItem(QS_KEY)||'null');if(c&&c.url&&c.token)return c}catch(e){}return null}
+function qsOn(){return !!qsCfg()&&openerMusic()}
+function wwwQueueUrl(ids){return 'https://www.youtube.com/watch_videos?video_ids='+ids.join(',')}
+function qsFetch(cfg,path,body,ms){
+  var ac=(typeof AbortController==='function')?new AbortController():null;
+  var t=setTimeout(function(){if(ac)ac.abort()},ms||15000);
+  var hd={'X-Token':cfg.token};if(body)hd['Content-Type']='application/json';
+  return fetch(cfg.url.replace(/\/+$/,'')+path,{method:body?'POST':'GET',headers:hd,body:body?JSON.stringify(body):undefined,signal:ac?ac.signal:undefined,cache:'no-store'})
+    .then(function(r){clearTimeout(t);return r.json().catch(function(){return {}}).then(function(j){j._status=r.status;return j})},function(e){clearTimeout(t);throw e});
+}
+function qsMsg(code){
+  return code==='auth'?'The server could not sign in to YouTube Music. Add a fresh login file (see server/README.md).'
+    :code==='token'?'Wrong secret word for the queue server.'
+    :code==='net'?'Could not reach the queue server. Is Tailscale on?'
+    :'YouTube Music would not make the queue.';
+}
+function qsBox(){
+  var c=qsCfg(),inner;
+  if(!c){
+    inner='<p class="syncmsg">Optional. Makes Listen start in the YouTube Music app, so plays count toward your music history. Needs the queue server running at home (server/README.md).</p>'
+      +'<input id="qs-url" type="url" placeholder="Server address (https://...)" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Queue server address">'
+      +'<input id="qs-token" type="text" placeholder="Secret word" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Queue server secret word">'
+      +'<div class="row"><button class="btn primary" data-act="qs-connect">Connect</button></div>';
+  }else{
+    inner='<p class="syncmsg">Connected. Listen builds a shuffled queue in YouTube Music'+(openerMusic()?'':' (switched off: Listen is set to open in regular YouTube)')+'. If the server is not reachable, Listen opens a regular YouTube queue instead.</p>'
+      +'<div class="row"><button class="btn primary" data-act="qs-check">Test connection</button><button class="btn ghost" data-act="qs-off">Turn off</button></div>';
+  }
+  return '<div class="sync bk"><b>YouTube Music queue server</b>'+inner+'</div>';
+}
+function qsConnect(){
+  var url=(($('#qs-url')||{}).value||'').trim().replace(/\/+$/,''),tok=(($('#qs-token')||{}).value||'').trim();
+  if(!/^https:\/\//.test(url)){toast('The address must start with https://');return}
+  if(!tok){toast('Enter the secret word');return}
+  var cfg={url:url,token:tok};toast('Connecting...');
+  qsFetch(cfg,'/check',null,10000).then(function(j){
+    if(j&&j.ok){try{localStorage.setItem(QS_KEY,JSON.stringify(cfg));localStorage.setItem('crate-opener','music')}catch(e){}toast('Connected. Listen now opens in YouTube Music.');render()}
+    else toast(qsMsg(j&&j.error==='token'?'token':'auth'));
+  },function(){toast(qsMsg('net'))});
+}
+function qsCheck(){
+  var cfg=qsCfg();if(!cfg)return;toast('Testing...');
+  qsFetch(cfg,'/check',null,10000).then(function(j){toast(j&&j.ok?'Queue server is working':qsMsg(j&&j.error==='token'?'token':'auth'))},function(){toast(qsMsg('net'))});
+}
+function qsOff(){try{localStorage.removeItem(QS_KEY);localStorage.setItem('crate-opener','yt')}catch(e){}toast('Queue server turned off');render()}
+/* Listen > Play shuffled with the server on. The blank tab is opened right away (inside the tap) so the browser allows it, then pointed at the queue. */
+function queuePlay(d,ids){
+  var cfg=qsCfg();if(!cfg||QS.busy)return;
+  var w=null;try{w=window.open('about:blank','_blank')}catch(e){}
+  QS.busy=d.id;if(ST.tab==='listen'&&!ST.roadId)render();
+  var nm=d.name||'Untitled deck';
+  function go(u){if(w&&!w.closed){try{w.location.href=u;return true}catch(e){}}return false}
+  function fail(code){
+    QS.busy=0;var u=wwwQueueUrl(ids);
+    ST.qlink={url:u,name:nm,n:ids.length,yt:true};
+    var opened=go(u);
+    toast(qsMsg(code)+(opened?' Opened in YouTube instead.':' Tap Open below to use regular YouTube.'));
+    if(ST.tab==='listen'&&!ST.roadId)render();
+  }
+  qsFetch(cfg,'/queue',{ids:ids,name:nm},25000).then(function(j){
+    if(j&&j.ok&&j.url){
+      QS.busy=0;ST.qlink={url:j.url,name:nm,n:j.count||ids.length};
+      go(j.url);toast('Queue ready: '+nm+' ('+(j.count||ids.length)+' songs)');
+      if(ST.tab==='listen'&&!ST.roadId)render();
+    }else fail(j&&j.error==='auth'?'auth':j&&j.error==='token'?'token':'yt');
+  },function(){fail('net')});
+}
+function qlinkHtml(){
+  var q=ST.qlink;if(!q)return '';
+  return '<div class="lcard" style="--mh:215;margin-top:12px"><div class="lc-top"><b>'+esc(q.name)+'</b></div><div class="lc-meta">'+q.n+' songs, shuffled'+(q.yt?' (regular YouTube)':'')+'</div>'
+    +'<a class="btn primary" href="'+esc(q.url)+'" target="_blank" rel="noopener">'+(q.yt?'Open in YouTube':'Open in YouTube Music')+'</a></div>';
+}
 /* ---------- listen: pick a mood, get a few playlists, play one shuffled in YouTube ---------- */
 var LISTEN_MIN=20;
 function listenDecks(mood){
@@ -1608,7 +1683,7 @@ function listenCard(d){
   return '<div class="lcard" style="--mh:'+h+'"><div class="lc-top"><b>'+esc(d.name||'Untitled deck')+'</b>'+moodChip(d)+'</div>'
     +'<div class="lc-meta">'+sp.ok.length+' songs'+(sp.miss.length?' ('+sp.miss.length+' can\'t be played exactly and are skipped)':'')+'</div>'
     +'<div class="lc-art">'+esc(art.join(' · '))+'</div>'
-    +'<button class="btn primary" data-act="l-play" data-id="'+d.id+'">Play shuffled</button></div>';
+    +'<button class="btn primary" data-act="l-play" data-id="'+d.id+'"'+(QS.busy===d.id?' disabled':'')+'>'+(QS.busy===d.id?'Building queue...':'Play shuffled')+'</button></div>';
 }
 function viewListen(){
   if(ST.roadId)return viewRoad();
@@ -1616,7 +1691,7 @@ function viewListen(){
     var n=listenDecks(m.k).length;
     return '<button class="ltile'+(ST.lmood===m.k?' on':'')+'" style="--mh:'+m.h+'" data-act="l-mood" data-mood="'+m.k+'"'+(n?'':' disabled')+'><b>'+m.n+'</b><span>'+n+(n===1?' playlist':' playlists')+'</span></button>';
   }).join('');
-  var out='<div class="row-head"><h2 class="h2">Listen</h2></div><p class="lhint">Pick a mood and I will offer a few playlists. Play opens the songs already shuffled.</p><p class="lhint">Open in: <button class="btn" data-act="l-opener">'+(openerMusic()?'YouTube Music':'YouTube')+'</button> (tap to switch)</p><div class="lgrid">'+tiles+'</div>';
+  var out='<div class="row-head"><h2 class="h2">Listen</h2></div><p class="lhint">Pick a mood and I will offer a few playlists. Play opens the songs already shuffled.</p><p class="lhint">Open in: <button class="btn" data-act="l-opener">'+(openerMusic()?(qsCfg()?'YouTube Music (your server)':'YouTube Music'):'YouTube')+'</button> (tap to switch)</p>'+qlinkHtml()+'<div class="lgrid">'+tiles+'</div>';
   if(ST.lmood){
     var ds=(ST.lpick||[]).map(function(id){return S.decks.find(function(d){return d.id===id})}).filter(Boolean);
     if(!ds.length)out+='<p class="empty">No playlists with this mood have '+LISTEN_MIN+' playable songs yet.</p>';
@@ -2444,7 +2519,10 @@ document.addEventListener('click',function(e){
     case 'rm-off':{ST.rmood=null;var rc2=curCardId();if(rc2)fillRing(rc2,false);break}
     case 'l-more':listenPick();render();break;
     case 'l-opener':try{localStorage.setItem('crate-opener',openerMusic()?'yt':'music')}catch(e){}render();break;
-    case 'l-play':{d=S.decks.find(function(x){return x.id===id});if(d){var ids=shuffleArr(ytSplit(d).ok).slice(0,50);if(ids.length)window.open(qUrl(ids),'_blank','noopener')}break}
+    case 'l-play':{d=S.decks.find(function(x){return x.id===id});if(d){var ids=shuffleArr(ytSplit(d).ok).slice(0,50);if(ids.length){if(qsOn())queuePlay(d,ids);else window.open(qUrl(ids),'_blank','noopener')}}break}
+    case 'qs-connect':qsConnect();break;
+    case 'qs-check':qsCheck();break;
+    case 'qs-off':qsOff();break;
     case 'yt-playlist':{d=curDeck();if(d&&ytSplit(d).ok.length)window.open(ytUrl(d),'_blank','noopener');break}
     case 'export-csv':exportCsv();break;
     case 'copy-sheet':{d=curDeck();if(d){var tx=deckText(d);try{navigator.clipboard.writeText(tx).then(function(){toast('Playlist text copied')},function(){toast('Could not copy')})}catch(e2){toast('Could not copy')}}break}
