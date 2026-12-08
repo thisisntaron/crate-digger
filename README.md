@@ -109,6 +109,7 @@ Everything is saved to `localStorage` under key `crate-digger-v3` as one object 
 ```
 S = {
   seq, nid,                 // counters; nid is the next pack/deck id
+  opened, hold,             // opened = packs torn so far; hold = [{id, due}] recycled songs resting until opened >= due
   owned:  { songId: {n: order} },   // cards the player has opened
   packs:  [ {id, ids:[5 song ids]} ],  // unopened packs
   decks:  [ {id, name, ids:[...], ex?:timestamp, mood?:'chill'} ],
@@ -127,7 +128,7 @@ Rules enforced by the code: a song is in at most one deck (`leaveOtherDecks`); `
 ### 4.2 Tabs and features
 
 * **Packs**: unopened packs. Opening shows cards face up one at a time, then a sort screen.
-* **Sort screen / radial menu**: per card, choose a deck, "+ New deck", Junk, or Recycle (puts the card back into a new pack to sort later). A bottom row has `+ New deck`, `Junk`, `Recycle`. "Next song" and an auto advance toggle step through unsorted cards.
+* **Sort screen / radial menu**: per card, choose a deck, "+ New deck", Junk, or Recycle (the song rests for `RECYCLE_COOLDOWN` packs, then comes back in a "returning" pack that is offered before ordinary packs; songs recycled together return together; if no packs are left, resting songs return early). A bottom row has `+ New deck`, `Junk`, `Recycle`. "Next song" and an auto advance toggle step through unsorted cards.
 * **Cards**: the collection grid. Filters: All, Unsorted, and per genre. Sort: Newest, Genre, Title A to Z, Artist A to Z. Search.
 * **Decks**: list with search and a **sort menu** (Ready first, Most songs, Fewest songs, Name A to Z, Name Z to A, Mood low to high, Mood high to low, Newest, Oldest; stored in `crate-dsort`). Buttons: New deck, Tag moods, Fuse similar decks. Deck page: rename, add songs, remove, move, mood picker, Split by artist (30+ songs), export, archive.
 * **Listen**: pick a mood ("Any mood" shows three decks from three different moods). Needs decks with at least `LISTEN_MIN` (20) songs. Plays a deck shuffled. "Open in" toggles regular YouTube vs YouTube Music. Plain `music.youtube.com/watch_videos` queues do not work, so YouTube Music mode needs the optional queue server (`server/README.md`, More tab, "YouTube Music queue server"; settings in localStorage `crate-queue`, per device). With it on, Play shuffled sends the shuffled ids to the server, which makes a private YouTube Music playlist and returns a link; a "last queue" card with an Open button stays on the Listen page. If the server is unreachable or its login expired, the app opens a regular YouTube queue instead.
@@ -137,7 +138,7 @@ Rules enforced by the code: a song is in at most one deck (`leaveOtherDecks`); `
 ### 4.3 Key constants
 
 ```
-PACK_SIZE=5   DECK_MAX=50   EXPORT_MIN=30   LISTEN_MIN=20
+PACK_SIZE=5   DECK_MAX=50   EXPORT_MIN=30   LISTEN_MIN=20   RECYCLE_COOLDOWN=15
 FUSE_SKIP=55  FUSE_MOOD_GAP=1   REC_MAX=6   REC_MOOD_SPAN=2
 MIN_PER_SONG=3.5 (minutes, for roadtrip length)
 ```
@@ -328,5 +329,6 @@ These are Aaron's standing preferences for how the work is done:
 * Deck sort menu, genre cleanup (Other, blank, inconsistent labels), duplicate removal.
 * Hold any listed song to preview it; sort-screen search also matches song titles.
 * Optional queue server (`server/`) so Listen can start in YouTube Music.
+* Recycled songs rest for 15 packs before returning (`S.hold`, `S.opened`).
 
 `git log` has the full history (about 105 commits).

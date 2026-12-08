@@ -481,11 +481,11 @@ function pad3(n){return String(n).padStart(3,'0')}
 /* ---------- state ---------- */
 /* songs: id -> {id,t,a,g}; seen: ids already turned into packs, so only new rows ever become packs.
    The id is the YouTube video id from the link, so the same song never appears twice. */
-function fresh(){return {seq:0,nid:1,owned:{},packs:[],decks:[],songs:{},seen:{},junk:{}}}
+function fresh(){return {seq:0,nid:1,owned:{},packs:[],decks:[],songs:{},seen:{},junk:{},hold:[],opened:0}}
 function load(){
   try{
     var raw=localStorage.getItem(KEY);
-    if(raw){var d=JSON.parse(raw);if(d&&d.owned&&d.packs&&d.decks&&d.songs&&d.seen){if(d.moodv!==2){d.decks.forEach(function(k){delete k.mood});(d.roads||[]).forEach(function(r){if(r.cfg)r.cfg.moods={}});d.moodv=2}var u={};d.decks.forEach(function(k){k.ids=k.ids.filter(function(i){if(u[i])return false;u[i]=1;return true})});return d}}
+    if(raw){var d=JSON.parse(raw);if(d&&d.owned&&d.packs&&d.decks&&d.songs&&d.seen){if(d.moodv!==2){d.decks.forEach(function(k){delete k.mood});(d.roads||[]).forEach(function(r){if(r.cfg)r.cfg.moods={}});d.moodv=2}var u={};d.decks.forEach(function(k){k.ids=k.ids.filter(function(i){if(u[i])return false;u[i]=1;return true})});d.hold=d.hold||[];d.opened=d.opened||0;return d}}
   }catch(e){}
   return null;
 }
@@ -884,9 +884,10 @@ function toggleAuto(){
 /* ---------- views ---------- */
 /* One random sealed pack is shown at a time. It stays put while you look at the tab and is picked again on a fresh visit. */
 function pickedPack(){
+  if(!S.packs.length&&heldList().length)releaseHeld(true);
   if(!S.packs.length){ST.pick=null;return null}
   var p=ST.pick&&S.packs.find(function(x){return x.id===ST.pick});
-  if(!p){p=S.packs[Math.floor(Math.random()*S.packs.length)];ST.pick=p.id}
+  if(!p){p=choosePack();if(!p){ST.pick=null;return null}ST.pick=p.id}
   return p;
 }
 function viewPacks(){
@@ -894,7 +895,7 @@ function viewPacks(){
   var packs=pk?'<button class="pack big" data-act="open-pack" data-id="'+pk.id+'" aria-label="Open pack number '+pk.id+'">'+packHtml(pk)+'</button>':'';
   var bad=SYNC.state==='error'?'<p class="syncmsg bad" style="margin:0 0 10px">'+esc(SYNC.msg||'Could not read your sheet.')+' See More.</p>':'';
   return cloudBar()+'<h2 class="h2">Packs</h2>'
-    +'<p class="sub">'+(n?n+' sealed '+(n===1?'pack':'packs')+'. Tap the pack to open it.':'No sealed packs right now. New songs from your sheet show up here as packs.')+'</p>'
+    +'<p class="sub">'+(n?n+' sealed '+(n===1?'pack':'packs')+'. Tap the pack to open it.':'No sealed packs right now. New songs from your sheet show up here as packs.')+(heldList().length?' '+heldList().length+(heldList().length===1?' recycled song is':' recycled songs are')+' resting and will come back.':'')+'</p>'
     +bad+(n?'<div class="packone">'+packs+'</div>':'')+spotBox();
 }
 function spotBox(){
@@ -2027,13 +2028,35 @@ function gotoNext(auto){
   if(ST.auto)pvStart(n);
 }
 function advanceIfQueue(){if(ST.radial&&ST.radial.q){gotoNext(true);return true}return false}
+/* Recycle: the song rests out of the draw until RECYCLE_COOLDOWN more packs have been opened, then comes back in a "returning" pack
+   (grouped with other songs recycled at the same time) that is offered before ordinary packs. If no packs are left, resting songs come back early. */
+var RECYCLE_COOLDOWN=15;
+function heldList(){if(!S.hold)S.hold=[];return S.hold}
 function recycle(id){
   delete S.owned[id];
   S.decks.forEach(function(d){var k=d.ids.indexOf(id);if(k>=0)d.ids.splice(k,1)});
-  var cand=S.packs.filter(function(p){return p.ids.length<8}),p;
-  if(cand.length){p=cand[Math.floor(Math.random()*cand.length)];p.ids.push(id)}
-  else{p={id:S.nid++,ids:[id]};S.packs.push(p)}
-  save();return p;
+  var h=heldList().filter(function(x){return x.id!==id});
+  h.push({id:id,due:(S.opened||0)+RECYCLE_COOLDOWN});S.hold=h;
+  save();
+}
+function releaseHeld(force){
+  var h=heldList();if(!h.length)return false;
+  var now=S.opened||0,due=h.filter(function(x){return force||now>=x.due});
+  if(!due.length)return false;
+  S.hold=h.filter(function(x){return due.indexOf(x)<0});
+  due.forEach(function(x){
+    if(S.packs.some(function(p){return p.ids.indexOf(x.id)>=0}))return;
+    var p=S.packs.find(function(q){return q.ret&&q.ids.length<PACK_SIZE});
+    if(p)p.ids.push(x.id);else S.packs.push({id:S.nid++,ids:[x.id],ret:1});
+  });
+  save();return true;
+}
+/* Which sealed pack to offer: returning packs first, otherwise any pack at random. */
+function choosePack(){
+  if(!S.packs.length)releaseHeld(true);
+  if(!S.packs.length)return null;
+  var r=S.packs.filter(function(p){return p.ret}),pool=r.length?r:S.packs;
+  return pool[Math.floor(Math.random()*pool.length)];
 }
 /* Junk: songs you no longer listen to. They leave your cards and decks but stay marked as seen, so they never come back as packs. */
 function junkSong(id){
@@ -2101,6 +2124,7 @@ function tear(){
   var cards=p.ids.map(function(id){return {id:id,fate:null}});
   S.packs=S.packs.filter(function(x){return x.id!==p.id});
   cards.forEach(function(c){S.owned[c.id]={n:S.seq++}});
+  S.opened=(S.opened||0)+1;releaseHeld(false);
   save();render();
   o.cards=cards;
   var bp=$('#bigpack');if(bp)bp.classList.add('tear');
@@ -2161,7 +2185,7 @@ function renderOverlay0(){
   var unsorted=kept.filter(function(c){return deckCount(c.id)===0}).length;
   var left=S.packs.length;
   var note=[];
-  if(rec)note.push(rec+' recycled into other packs.');
+  if(rec)note.push(rec+(rec===1?' song':' songs')+' recycled. '+(rec===1?'It comes':'They come')+' back after '+RECYCLE_COOLDOWN+' more packs.');
   if(jk)note.push(jk+' moved to Junk.');
   if(unsorted)note.push(unsorted+' still in no deck. Find them under Unsorted in Cards.');
   el.innerHTML='<div class="ov"><div class="ov-top"><span class="mono">Pack opened</span><span></span></div>'
@@ -2374,7 +2398,7 @@ document.addEventListener('click',function(e){
     case 'skip':sndStop();if(ST.open){ST.open.phase='summary';renderOverlay()}break;
     case 'again':
       sndStop();ST.open=null;
-      if(S.packs.length)beginOpen(S.packs[Math.floor(Math.random()*S.packs.length)].id);else renderOverlay();
+      var np=choosePack();if(np)beginOpen(np.id);else renderOverlay();
       render();break;
     case 'done':sndStop();ST.open=null;ST.pick=null;renderOverlay();render();break;
     case 'card':
@@ -2427,7 +2451,7 @@ document.addEventListener('click',function(e){
     case 'junk-delete':if(S.junk&&S.junk[sid]){delete S.junk[sid];save();renderSheet();render();toast('Deleted for good')}break;
     case 'ring-recycle':
       cid=curCardId();
-      if(cid!==null){var rp=recycle(cid);toast('Recycled into pack No. '+pad3(rp.id));finishCard('recycled')}
+      if(cid!==null){recycle(cid);toast('Recycled. It comes back after '+RECYCLE_COOLDOWN+' more packs.');finishCard('recycled')}
       break;
     case 'gfilter':ST.gf=t.dataset.g;render();break;
     case 'new-deck':
