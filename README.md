@@ -34,7 +34,7 @@ spotify.json          The Spotify library, about 3,860 songs, with enrichment (s
 art.json              Cover art for YouTube-sheet songs, base64 JPEGs (about 4 MB)
 previews.json         Apple 30 second clip URLs for YouTube-sheet songs, {videoId: url}
 ytmap.json            Spotify id -> exact YouTube video id, {spotifyId: [videoId, score]}
-similar.json          Last.fm similar artists, top 20 per library artist (section 3.4; made by tools/similar_artists.py)
+similar.json          similar artists, top 20 per library artist (Deezer related artists, tag similarity fills gaps) (section 3.4; made by tools/similar_artists.py)
 cloud-sync.gs         Google Apps Script, single-user cloud save (older)
 cloud-sync-multi.gs   Google Apps Script, per-person cloud saves (newer)
 tools/                Mac-side Python scripts that do the lookups the browser cannot (section 7)
@@ -92,7 +92,7 @@ Songs the Spotify export has in common with the YouTube sheet were deduplicated 
 
 ### 3.4 `similar.json`
 
-`{ "v":1, "n":[artist names], "s":{ "<index into n of a library artist>": [[<index of similar artist>, match 0-100], ...] } }`. Made on the Mac by `tools/similar_artists.py` (Last.fm `artist.getSimilar`, top 20, kept for every artist in the library including similar artists Aaron does not own, so a "discover" feature is possible later). The app lazy-loads it (`loadSimilar`), normalises names with `simNorm` (must match `norm()` in the script: lowercase, no accents, `&` becomes `and`, letters and digits only, leading "the" dropped) and builds `SIM[a][b]` = 0..1. Missing file means every similarity feature quietly does nothing. Used by: sort-screen deck recommendations (`recDecks`, up to 45 points), the Add songs "Similar bands" group (`addRelevance`), Fuse similar decks (`deckSim`, with a "Similar artists (X and Y)" reason). Last.fm similarity is listener overlap, so tiny artists often have no data.
+`{ "v":1, "n":[artist names], "s":{ "<index into n of a library artist>": [[<index of similar artist>, match 0-100], ...] } }`. Made on the Mac by `tools/similar_artists.py`. Source 1 is Deezer's public related-artists endpoint (no key; exact name match only; the ranked list becomes match 90 down to 40, top 20, kept including artists Aaron does not own so a "discover" feature is possible later). Source 2 fills artists Deezer cannot answer: cosine similarity of the Last.fm tags already cached on the Mac (`~/.crate-digger-spotify.json`, `~/.crate-digger-lastfm.json`), library artists only, match scored 20 to 80. Last.fm's own `artist.getSimilar` was dropped because Last.fm began requiring a Pro subscription for API keys (error 33, December 2026). The app lazy-loads it (`loadSimilar`), normalises names with `simNorm` (must match `norm()` in the script: lowercase, no accents, `&` becomes `and`, letters and digits only, leading "the" dropped) and builds `SIM[a][b]` = 0..1. Missing file means every similarity feature quietly does nothing. Used by: sort-screen deck recommendations (`recDecks`, up to 45 points), the Add songs "Similar bands" group (`addRelevance`), Fuse similar decks (`deckSim`, with a "Similar artists (X and Y)" reason). Deezer data is listener overlap too, so tiny artists often fall back to the coarser tag similarity or have nothing.
 
 ### 3.5 `art.json` and `previews.json`
 
@@ -246,7 +246,8 @@ The cloud workspace and the Linux VM Claude uses **cannot reach Apple (iTunes), 
 | `yt_match.py` | Finds the exact YouTube Music video for each Spotify song (ytmusicapi, private venv, no login) | `crate-ytmap.json` |
 | `yt_playlists.py` | Creates real private YouTube Music playlists from decks using exact ids. Needs a one-time header copy (see its docstring); `list`, `--min 20`, `--again`, `--dry` options | playlists on YouTube |
 | `genre_retag.py` | Looser genre mapping from saved tags, no key or network needed | `crate-genre-retag.json`, `crate-genre-left.json` |
-| `similar_artists.py` | Last.fm similar artists for every library artist. `--sample 50` first for a hit rate report; full run is about 2,000 lookups (10 to 15 minutes), resumable, cache in `~/.crate-digger-similar.json` | `crate-similar.json` (becomes `similar.json`), `crate-similar-report.txt` |
+| `lastfm_check.py` | Tests which Last.fm calls the key may still make (genre lookups, similar artists) after Last.fm's Pro requirement | prints OK or BLOCKED per call |
+| `similar_artists.py` | Similar artists for every library artist: Deezer related artists plus tag similarity fill. `--sample 50` first for a hit rate report; full run is about 4,000 Deezer calls (10 to 15 minutes), resumable, cache in `~/.crate-digger-deezer.json` | `crate-similar.json` (becomes `similar.json`), `crate-similar-report.txt` |
 
 Apple allows about 20 lookups a minute, so the scripts sleep about 3.2 seconds between calls and cache answers in dot files in the home folder (`~/.crate-digger-*.json`, `~/.lastfm_key`). Ctrl-C is always safe and the next run resumes.
 
