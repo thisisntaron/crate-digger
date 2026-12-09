@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Crate Digger: free genre tags (no Last.fm key needed).
+"""Crate Digger: free genre tags from MusicBrainz (no Last.fm key needed).
 
-Last.fm now wants a paid Pro subscription for tag lookups. This asks two free sources instead:
-  1. MusicBrainz: community tags for the artist (exact name match only).
-  2. Deezer: if MusicBrainz has nothing, the genres of the artist's albums.
-Results are written into the same tag caches the other tools already read
-(~/.crate-digger-spotify.json and ~/.crate-digger-lastfm.json), so spotify_enrich.py and
-genre_lookup.py pick them up on their next run. Artists that already have tags are skipped.
+Last.fm now wants a paid Pro subscription for tag lookups. This asks MusicBrainz for community
+tags (exact artist name match only). Artists it does not know stay without tags; their genre is
+guessed later from similar artists instead (done in the chat, shown to you before anything is applied).
+Results go into the tag caches the other tools already read (~/.crate-digger-spotify.json and
+~/.crate-digger-lastfm.json). Artists that already have tags are skipped.
 
-  python3 genre_free.py --sample 40     try 40 artists first, print what each one got, write a short report
-  python3 genre_free.py                 every artist that has no tags yet (MusicBrainz allows 1 call per second)
+  python3 genre_free.py --sample 30     try 30 artists first, print what each one got, write a short report
+  python3 genre_free.py                 every artist that has no tags yet (about 1 call per second)
 
 Ctrl-C is safe: answers are cached in ~/.crate-digger-freetags.json (misses too).
 Works with the python3 that ships with macOS (3.9). No key is used or needed.
@@ -39,15 +38,17 @@ def norm(s):
 
 
 def clean_artist(name):
-    return re.sub(r"\s*-\s*Topic\s*$", "", name or "", flags=re.I).strip()
+    n = re.sub(r"\s*-\s*Topic\s*$", "", name or "", flags=re.I).strip()
+    n = re.sub(r"\s*(VEVO|Official|Music)$", "", n).strip() if re.search(r"[a-z]VEVO$", n) else n
+    return n
 
 
-def fetch(url, pause, tries=4):
+def fetch(url, pause, tries=2):
     """Returns (parsed JSON, problem)."""
     problem = "no answer"
     for a in range(tries):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=25) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=15) as r:
                 d = json.loads(r.read().decode("utf-8"))
             time.sleep(pause)
             if isinstance(d, dict) and isinstance(d.get("error"), dict):     # Deezer reports errors inside a normal answer
@@ -60,7 +61,7 @@ def fetch(url, pause, tries=4):
         except urllib.error.HTTPError as e:
             problem = "HTTP %d" % e.code
             if e.code in (429, 500, 502, 503, 504):
-                time.sleep(5 * (a + 1))
+                time.sleep(3 * (a + 1))
                 continue
             return None, problem
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
@@ -85,33 +86,6 @@ def musicbrainz(artist):
         return []
     top = int(tags[0]["count"])
     return [[t["name"], max(1, round(100 * int(t["count"]) / top))] for t in tags[:12]]
-
-
-_GENRES = {}
-
-
-def deezer(artist):
-    """Album genres as tags, [] if nothing; ('fail', reason) on trouble."""
-    if not _GENRES:
-        d, problem = fetch("https://api.deezer.com/genre", PAUSE_DZ)
-        if d is None:
-            return ("fail", problem)
-        _GENRES.update({g["id"]: g["name"] for g in d.get("data", [])})
-    d, problem = fetch("https://api.deezer.com/search/artist?" + urllib.parse.urlencode({"q": artist, "limit": 10}), PAUSE_DZ)
-    if d is None:
-        return ("fail", problem)
-    want = norm(artist)
-    hits = [a for a in d.get("data", []) if norm(a.get("name")) == want]
-    if not hits:
-        return []
-    best = max(hits, key=lambda a: a.get("nb_fan") or 0)
-    d, problem = fetch("https://api.deezer.com/artist/%s/albums?limit=40" % best["id"], PAUSE_DZ)
-    if d is None:
-        return ("fail", problem)
-    c = Counter(_GENRES.get(a.get("genre_id")) for a in d.get("data", []) if _GENRES.get(a.get("genre_id")) and a.get("genre_id") not in (0, -1))
-    c.pop("All", None)
-    total = sum(c.values())
-    return [[g, round(100 * n / total)] for g, n in c.most_common(4)] if total else []
 
 
 def load_json(path, default):
@@ -150,7 +124,7 @@ def artists_needed(sp_cache, sheet_cache):
     for s in json.loads(raw):
         full = (s.get("a") or "").strip()
         if full and not have_sp.get(full.lower()):
-            need.setdefault(re.split(r",", full)[0].strip(), [set(), set()])[0].add(full.lower())
+            need.setdefault(clean_artist(re.split(r",", full)[0].strip()), [set(), set()])[0].add(full.lower())
     sheet = get_text(CSV_URL)
     if sheet:
         rows = list(csv.reader(io.StringIO(sheet)))
@@ -190,21 +164,16 @@ def main(argv):
     started, fails, shown = time.time(), 0, []
     try:
         for i, name in enumerate(todo, 1):
+            t0 = time.time()
             r, src = musicbrainz(name), "MusicBrainz"
+            if sample:
+                print("  %5.1fs  %s" % (time.time() - t0, name), flush=True)
             if isinstance(r, tuple):
                 fails += 1
                 if fails >= 6:
                     print("\nMusicBrainz stopped answering (last problem: %s). Saved what we have; run again later." % r[1])
                     break
                 continue
-            if not r:
-                r, src = deezer(name), "Deezer"
-                if isinstance(r, tuple):
-                    fails += 1
-                    if fails >= 6:
-                        print("\nDeezer stopped answering (last problem: %s). Saved what we have; run again later." % r[1])
-                        break
-                    continue
             fails = 0
             free[name] = {"t": r, "s": src if r else ""}
             if i % (10 if sample else 50) == 0:
@@ -237,13 +206,11 @@ def main(argv):
         genre_from_tags = None
     asked = [n for n in names if n in free]
     mb = [n for n in asked if free[n]["s"] == "MusicBrainz"]
-    dz = [n for n in asked if free[n]["s"] == "Deezer"]
     none = [n for n in asked if not free[n]["t"]]
     pct = lambda x: round(100 * len(x) / max(1, len(asked)))
     lines = ["Crate Digger free genre tags report",
              "artists asked about: %d" % len(asked),
              "MusicBrainz tags: %d (%d%%)" % (len(mb), pct(mb)),
-             "Deezer album genres (MusicBrainz had none): %d (%d%%)" % (len(dz), pct(dz)),
              "nothing from either: %d (%d%%)" % (len(none), pct(none)),
              "cache entries filled: %d" % put,
              "time: %.0f seconds" % (time.time() - started)]
