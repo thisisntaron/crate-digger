@@ -197,6 +197,7 @@ input.deckname{font:800 28px/1.1 var(--font-display);letter-spacing:-.015em;back
 .sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .addlist{list-style:none;margin:12px 0 0;padding:0;overflow-y:auto;flex:1;min-height:0;display:grid;gap:8px;align-content:start}
 .arow{display:flex;align-items:center;gap:10px;padding:6px 0}
+.sechead{list-style:none;padding:14px 0 4px;font:600 11px/1 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .arow.playing{box-shadow:inset 3px 0 0 hsl(var(--gh,170) 60% 55%)}
 .trk,.arow,.cardbtn{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 
@@ -1800,20 +1801,46 @@ function dlText(text,name){
 }
 
 /* ---------- add songs sheet ---------- */
+/* How close a card is to the open deck, for ordering the add list:
+   same artist as a song already in the deck, then "similar bands" (artists you have already put in the same other decks as this deck's artists),
+   then the deck's main genres, then everything else. */
+var ADD_TIERS=['Same artist as this deck','Similar bands','Same genre as this deck','Everything else'];
+function addRelevance(d){
+  var mine={},mineN={},gen={},n=0,inDeck={};
+  d.ids.forEach(function(x){var o=SONGS[x];if(!o)return;n++;inDeck[x]=1;
+    artistKeys(o.a).forEach(function(k){mine[k]=1;mineN[k]=(mineN[k]||0)+1});
+    if(o.g&&o.g!=='Other')gen[o.g]=(gen[o.g]||0)+1});
+  var byArtist={};/* artist key -> {deckId:1} over every other deck */
+  S.decks.forEach(function(k){if(k===d)return;k.ids.forEach(function(x){var o=SONGS[x];if(!o)return;
+    artistKeys(o.a).forEach(function(a){(byArtist[a]||(byArtist[a]={}))[k.id]=1})})});
+  var near={};Object.keys(mine).forEach(function(a){Object.keys(byArtist[a]||{}).forEach(function(i){near[i]=1})});
+  return function(id){
+    var o=SONGS[id],keys=artistKeys(o.a),am=0,co={},share=n&&o.g&&o.g!=='Other'?(gen[o.g]||0)/n:0;
+    keys.forEach(function(k){am+=mineN[k]||0;Object.keys(byArtist[k]||{}).forEach(function(i){if(near[i])co[i]=1})});
+    var cc=Object.keys(co).length,tier=am>0?0:cc>0?1:share>=0.25?2:3;
+    return {tier:tier,sc:am*10+Math.min(cc,6)*3+share*10};
+  };
+}
 function addRows(){
   var d=curDeck();if(!d)return '';
   var q=ST.addq.trim().toLowerCase();
-  /* Unsorted cards first, then cards sitting in other (not archived) decks: picking one moves it here. */
+  /* Cards that are not in an open deck: unsorted ones, and ones sitting in other (not archived) decks, which picking moves here. */
+  var rel=d.ids.length?addRelevance(d):null,info={};
   var ids=ownedIds().filter(function(id){
     var od=deckOf(id);
     if(od&&(od===d||od.ex))return false;
     if(!q)return true;
     var s=SONGS[id];return (s.t+' '+s.a+' '+s.g+' '+(od?od.name:'')).toLowerCase().indexOf(q)>=0;
-  }).sort(function(a,b){var ia=deckOf(a)?1:0,ib=deckOf(b)?1:0;return ia-ib||S.owned[b].n-S.owned[a].n});
+  });
+  ids.forEach(function(id){info[id]=rel?rel(id):{tier:3,sc:0}});
+  ids.sort(function(a,b){var ia=deckOf(a)?1:0,ib=deckOf(b)?1:0;
+    return info[a].tier-info[b].tier||info[b].sc-info[a].sc||ia-ib||S.owned[b].n-S.owned[a].n});
   if(!ids.length)return '<li class="empty">'+(q?'No cards match.':'Every card you own is already in this deck.')+'</li>';
+  var heads=!q&&rel&&ids.some(function(id){return info[id].tier<3}),last=-1;
   return ids.map(function(id){
-    var s=SONGS[id],od=deckOf(id);
-    return '<li class="arow" data-id="'+id+'">'+thumb(id)+'<span class="tt"><b>'+esc(s.t)+'</b><span>'+esc(s.a)+' · '+esc(s.g)+(od?' · in '+esc(od.name||'Untitled deck'):'')+'</span></span><button class="btn" data-act="add-one" data-id="'+id+'">'+(od?'Move here':'Add')+'</button></li>';
+    var s=SONGS[id],od=deckOf(id),h='';
+    if(heads&&info[id].tier!==last){last=info[id].tier;h='<li class="sechead">'+ADD_TIERS[last]+'</li>'}
+    return h+'<li class="arow" data-id="'+id+'">'+thumb(id)+'<span class="tt"><b>'+esc(s.t)+'</b><span>'+esc(s.a)+' · '+esc(s.g)+(od?' · in '+esc(od.name||'Untitled deck'):'')+'</span></span><button class="btn" data-act="add-one" data-id="'+id+'">'+(od?'Move here':'Add')+'</button></li>';
   }).join('');
 }
 function pickSheetHtml(){

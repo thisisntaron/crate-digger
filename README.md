@@ -330,5 +330,6 @@ These are Aaron's standing preferences for how the work is done:
 * Hold any listed song to preview it; sort-screen search also matches song titles.
 * Optional queue server (`server/`) so Listen can start in YouTube Music.
 * Recycled songs rest for 15 packs before returning (`S.hold`, `S.opened`).
+* Add songs list is ordered by closeness to the open deck: same artist, similar bands (artists already placed in the same other decks as this deck's artists), same genre, everything else (`addRelevance`). Search keeps the same order without headers.
 
 `git log` has the full history (about 105 commits).
