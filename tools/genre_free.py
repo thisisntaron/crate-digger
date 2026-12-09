@@ -24,8 +24,8 @@ SHEET_CACHE = os.path.join(HOME, ".crate-digger-lastfm.json")         # {"artist
 SPOTIFY_URL = "https://thisisntaron.github.io/crate-digger/spotify.json"
 CSV_URL = ("https://docs.google.com/spreadsheets/d/e/2PACX-1vTpAbQo86ASNj3YvSTYo-3nDC2epbO2iboE0D3GSpOLHQStVAIv8OGuILUe9ZHTjHl7EUjBt_JO-ENm/"
            "pub?gid=0&single=true&output=csv")
-UA = {"User-Agent": "CrateDigger/1.0 (personal music library tool)"}
-PAUSE_MB = 1.1      # MusicBrainz asks for at most 1 call per second
+UA = {"User-Agent": "CrateDigger/1.1 ( https://github.com/thisisntaron/crate-digger )"}
+PAUSE_MB = 1.6      # MusicBrainz asks for at most 1 call per second
 PAUSE_DZ = 0.2
 JUNK = re.compile(r"^(seen live|favou?rites?|american|british|english|usa|uk|canadian|australian|swedish|german|french|"
                   r"male vocalists?|female vocalists?|\d{2,4}s?|\d+)$", re.I)
@@ -145,6 +145,12 @@ def main(argv):
         i = argv.index("--sample")
         sample = int(argv[i + 1]) if len(argv) > i + 1 and argv[i + 1].isdigit() else 40
     probe = musicbrainz("Radiohead")
+    for wait in (30, 60, 120):
+        if not (isinstance(probe, tuple) and probe[1] == "HTTP 503"):
+            break
+        print("MusicBrainz is throttling this connection (HTTP 503). Waiting %d seconds, then trying again..." % wait, flush=True)
+        time.sleep(wait)
+        probe = musicbrainz("Radiohead")
     if isinstance(probe, tuple) or not probe:
         raise SystemExit("Test call to MusicBrainz failed (%s). Nothing else was tried." % (probe[1] if isinstance(probe, tuple) else "no tags for Radiohead"))
     print("MusicBrainz answers, good.", flush=True)
@@ -170,6 +176,9 @@ def main(argv):
                 print("  %5.1fs  %s" % (time.time() - t0, name), flush=True)
             if isinstance(r, tuple):
                 fails += 1
+                if r[1] == "HTTP 503":
+                    print("  MusicBrainz is throttling (503). Pausing 60 seconds.", flush=True)
+                    time.sleep(60)
                 if fails >= 6:
                     print("\nMusicBrainz stopped answering (last problem: %s). Saved what we have; run again later." % r[1])
                     break
