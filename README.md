@@ -34,6 +34,7 @@ spotify.json          The Spotify library, about 3,860 songs, with enrichment (s
 art.json              Cover art for YouTube-sheet songs, base64 JPEGs (about 4 MB)
 previews.json         Apple 30 second clip URLs for YouTube-sheet songs, {videoId: url}
 ytmap.json            Spotify id -> exact YouTube video id, {spotifyId: [videoId, score]}
+similar.json          Last.fm similar artists, top 20 per library artist (section 3.4; made by tools/similar_artists.py)
 cloud-sync.gs         Google Apps Script, single-user cloud save (older)
 cloud-sync-multi.gs   Google Apps Script, per-person cloud saves (newer)
 tools/                Mac-side Python scripts that do the lookups the browser cannot (section 7)
@@ -89,7 +90,11 @@ Songs the Spotify export has in common with the YouTube sheet were deduplicated 
 
 `{ "<spotifyId>": ["<youtube video id>", score] }`. Produced by `tools/yt_match.py` using ytmusicapi. It gives every Spotify song an exact YouTube video so the app can (a) play a 22 second snippet through the YouTube player, (b) borrow the video thumbnail as cover art when Apple has none, and (c) build exact-id YouTube queues. Score is a match confidence; hand-found links were written at 1.0. Songs without a clear match are deliberately absent.
 
-### 3.4 `art.json` and `previews.json`
+### 3.4 `similar.json`
+
+`{ "v":1, "n":[artist names], "s":{ "<index into n of a library artist>": [[<index of similar artist>, match 0-100], ...] } }`. Made on the Mac by `tools/similar_artists.py` (Last.fm `artist.getSimilar`, top 20, kept for every artist in the library including similar artists Aaron does not own, so a "discover" feature is possible later). The app lazy-loads it (`loadSimilar`), normalises names with `simNorm` (must match `norm()` in the script: lowercase, no accents, `&` becomes `and`, letters and digits only, leading "the" dropped) and builds `SIM[a][b]` = 0..1. Missing file means every similarity feature quietly does nothing. Used by: sort-screen deck recommendations (`recDecks`, up to 45 points), the Add songs "Similar bands" group (`addRelevance`), Fuse similar decks (`deckSim`, with a "Similar artists (X and Y)" reason). Last.fm similarity is listener overlap, so tiny artists often have no data.
+
+### 3.5 `art.json` and `previews.json`
 
 * `art.json`: `{ "<videoId>": { "a": "<base64 jpeg>", "s": "yt", "p": <optional> } }`. Small square covers for sheet songs. `s:'yt'` means the cover came from a YouTube thumbnail and is cropped (square cover inside a 4:3 frame).
 * `previews.json`: `{ "<videoId>": "<apple clip url>" }`.
@@ -241,6 +246,7 @@ The cloud workspace and the Linux VM Claude uses **cannot reach Apple (iTunes), 
 | `yt_match.py` | Finds the exact YouTube Music video for each Spotify song (ytmusicapi, private venv, no login) | `crate-ytmap.json` |
 | `yt_playlists.py` | Creates real private YouTube Music playlists from decks using exact ids. Needs a one-time header copy (see its docstring); `list`, `--min 20`, `--again`, `--dry` options | playlists on YouTube |
 | `genre_retag.py` | Looser genre mapping from saved tags, no key or network needed | `crate-genre-retag.json`, `crate-genre-left.json` |
+| `similar_artists.py` | Last.fm similar artists for every library artist. `--sample 50` first for a hit rate report; full run is about 2,000 lookups (10 to 15 minutes), resumable, cache in `~/.crate-digger-similar.json` | `crate-similar.json` (becomes `similar.json`), `crate-similar-report.txt` |
 
 Apple allows about 20 lookups a minute, so the scripts sleep about 3.2 seconds between calls and cache answers in dot files in the home folder (`~/.crate-digger-*.json`, `~/.lastfm_key`). Ctrl-C is always safe and the next run resumes.
 
@@ -329,6 +335,7 @@ These are Aaron's standing preferences for how the work is done:
 * Deck sort menu, genre cleanup (Other, blank, inconsistent labels), duplicate removal.
 * Hold any listed song to preview it; sort-screen search also matches song titles.
 * Optional queue server (`server/`) so Listen can start in YouTube Music.
+* Last.fm similar artists (`similar.json`) feed recommendations, Add songs and Fuse.
 * Recycled songs rest for 15 packs before returning (`S.hold`, `S.opened`).
 * Add songs list is ordered by closeness to the open deck: same artist, similar bands (artists already placed in the same other decks as this deck's artists), same genre, everything else (`addRelevance`). Search keeps the same order without headers.
 

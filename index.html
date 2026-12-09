@@ -515,10 +515,35 @@ var YTMAP={};
 function loadYtMap(){
   try{fetch('ytmap.json').then(function(r){return r.ok?r.json():null}).then(function(j){if(j){YTMAP=j;artCache={};softRender()}}).catch(function(){})}catch(e){}
 }
+/* Last.fm similar artists (similar.json, made by tools/similar_artists.py): {n:[names], s:{artistIdx:[[idx,match 0-100],...]}}.
+   SIM maps a normalised artist name to {normalised name: 0..1}. Everything below does nothing until the file has loaded (or if it is missing). */
+var SIM={},SIMON=false;
+function simNorm(x){x=String(x||'');try{x=x.normalize('NFD').replace(/[̀-ͯ]/g,'')}catch(e){}return x.toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9 ]+/g,'').replace(/\s+/g,' ').trim().replace(/^the /,'')}
+function loadSimilar(){
+  try{fetch('similar.json').then(function(r){return r.ok?r.json():null}).then(function(j){
+    if(!j||!j.n||!j.s)return;
+    var nn=j.n.map(simNorm),m={};
+    Object.keys(j.s).forEach(function(k){var a=nn[+k];if(!a)return;var o=m[a]||(m[a]={});
+      j.s[k].forEach(function(e){var b=nn[e[0]];if(b&&b!==a&&(e[1]/100)>(o[b]||0))o[b]=e[1]/100})});
+    SIM=m;SIMON=true;softRender()}).catch(function(){})}catch(e){}
+}
+function simPair(a,b){var x=SIM[a],y=SIM[b],v=0;if(x&&x[b])v=x[b];if(y&&y[a]&&y[a]>v)v=y[a];return v}
+/* Normalised artist names of a song (collabs split) */
+function simKeys(o){var out=[];if(o)artistKeys(o.a).forEach(function(k){k=simNorm(k);if(k&&out.indexOf(k)<0)out.push(k)});return out}
+/* How similar a song's artist is to a deck: sum of the three best matches against the deck's artists, plus the best single match and who it was. */
+function simToDeck(ka,d,skipId){
+  var seen={},best=[],top=0,who='';
+  d.ids.forEach(function(x){if(x===skipId)return;var o=SONGS[x];if(!o)return;
+    artistKeys(o.a).forEach(function(r){var kb=simNorm(r);if(!kb||seen[kb])return;seen[kb]=1;
+      var v=0;ka.forEach(function(a){if(a!==kb){var w=simPair(a,kb);if(w>v)v=w}});
+      if(v>0){best.push(v);if(v>top){top=v;who=r.trim()}}})});
+  best.sort(function(a,b){return b-a});
+  return {sum:(best[0]||0)+(best[1]||0)+(best[2]||0),top:top,who:who};
+}
 function ytId(id){return String(id).length===11?String(id):(YTMAP[id]&&YTMAP[id][0])||''}
 function loadSpot(){
   try{
-    loadYtMap();
+    loadYtMap();loadSimilar();
     fetch('spotify.json').then(function(r){return r.ok?r.json():null}).then(function(j){
       if(!j||!j.length)return;
       SPOT=j;SPX={};j.forEach(function(e){SPX[e.i]=e});
@@ -1312,12 +1337,24 @@ function deckSim(a,b){
   var am=artistMap(a),bm=artistMap(b),shared=Object.keys(am).filter(function(k){return bm[k]}).map(function(k){return am[k]});
   var na=Object.keys(am).length,nb=Object.keys(bm).length;
   var artist=shared.length/Math.max(1,Math.min(na,nb));
+  /* Last.fm: artists that are not shared still count if they are similar to an artist in the other deck */
+  var simLink=0,simWho='';
+  if(SIMON){
+    var small=na<=nb?am:bm,big=na<=nb?bm:am,bn=Object.keys(big).map(function(k){return [simNorm(big[k]),big[k]]}),tot=0,bestv=0;
+    Object.keys(small).forEach(function(k){
+      if(big[k])return;var ka=simNorm(small[k]),v=0,w='';
+      bn.forEach(function(b){var x=ka&&b[0]&&ka!==b[0]?simPair(ka,b[0]):0;if(x>v){v=x;w=b[1]}});
+      tot+=v;if(v>bestv){bestv=v;simWho=small[k]+' and '+w}});
+    simLink=tot/Math.max(1,Math.min(na,nb));
+    artist=Math.min(1,artist+0.7*simLink);
+  }
   var ga=genreShare(a),gb=genreShare(b),gov=0,top=null,topv=0;
   Object.keys(ga).forEach(function(g){if(gb[g]){var v=Math.min(ga[g],gb[g]);gov+=v;if(v>topv){topv=v;top=g}}});
   var sc=0.6*artist+0.4*gov,total=a.ids.length+b.ids.length;
-  var ok=(shared.length>0||gov>=0.6)&&sc>=0.3&&total<=DECK_MAX*2&&moodGap(a,b)<=FUSE_MOOD_GAP;
+  var ok=(shared.length>0||gov>=0.6||simLink>=0.25)&&sc>=0.3&&total<=DECK_MAX*2&&moodGap(a,b)<=FUSE_MOOD_GAP;
   var why=[];
   if(shared.length)why.push('Shares '+shared.slice(0,3).join(', ')+(shared.length>3?' +'+(shared.length-3):''));
+  if(simLink>=0.15&&simWho)why.push('Similar artists ('+simWho+')');
   if(gov>=0.3&&top)why.push(Math.round(gov*100)+'% same genre mix ('+top+')');
   var mg=moodGap(a,b),mb=(moodOf(a)&&moodOf(b))?(mg===0?0.15:0.05):0;
   return {sc:sc+(total<=DECK_MAX?0.1:0)+mb,ok:ok,why:why.join(' · ')||'Similar mix',total:total};
@@ -1814,11 +1851,16 @@ function addRelevance(d){
   S.decks.forEach(function(k){if(k===d)return;k.ids.forEach(function(x){var o=SONGS[x];if(!o)return;
     artistKeys(o.a).forEach(function(a){(byArtist[a]||(byArtist[a]={}))[k.id]=1})})});
   var near={};Object.keys(mine).forEach(function(a){Object.keys(byArtist[a]||{}).forEach(function(i){near[i]=1})});
+  var dk=[];if(SIMON)Object.keys(mine).forEach(function(k){k=simNorm(k);if(k&&dk.indexOf(k)<0)dk.push(k)});
   return function(id){
     var o=SONGS[id],keys=artistKeys(o.a),am=0,co={},share=n&&o.g&&o.g!=='Other'?(gen[o.g]||0)/n:0;
     keys.forEach(function(k){am+=mineN[k]||0;Object.keys(byArtist[k]||{}).forEach(function(i){if(near[i])co[i]=1})});
-    var cc=Object.keys(co).length,tier=am>0?0:cc>0?1:share>=0.25?2:3;
-    return {tier:tier,sc:am*10+Math.min(cc,6)*3+share*10};
+    /* Last.fm similarity: the three best matches between this song's artist and the deck's artists */
+    var sm=0,top=0;
+    if(SIMON&&am===0){var ks=simKeys(o),v=[];dk.forEach(function(b){var w=0;ks.forEach(function(a){if(a!==b){var x=simPair(a,b);if(x>w)w=x}});if(w>0)v.push(w)});
+      v.sort(function(a,b){return b-a});top=v[0]||0;sm=top+(v[1]||0)+(v[2]||0)}
+    var cc=Object.keys(co).length,tier=am>0?0:(cc>0||top>=0.25)?1:share>=0.25?2:3;
+    return {tier:tier,sc:am*10+Math.min(cc,6)*3+share*10+Math.min(sm,1.5)*20};
   };
 }
 function addRows(){
@@ -1933,7 +1975,7 @@ function moodPickerHtml(cur,act){
    that can lift a close genre match but never outranks a same-artist deck. Top REC_MAX, empty decks skipped. */
 function recDecks(id){
   var s=SONGS[id];if(!s)return [];
-  var mine=artistKeys(s.a),out=[],votes={},vt=0,slide=(typeof ST.rmood==='number')?ST.rmood:null;
+  var mine=artistKeys(s.a),out=[],votes={},vt=0,slide=(typeof ST.rmood==='number')?ST.rmood:null,simK=SIMON?simKeys(s):null;
   function stat(d){
     var am=0,gm=0;
     d.ids.forEach(function(x){var o=SONGS[x];if(!o||x===id)return;
@@ -1953,15 +1995,19 @@ function recDecks(id){
     if(!d.ids.length||d.ids.indexOf(id)>=0)return;
     if(slide!==null&&!(d.mood&&Math.abs(moodRank(d)-slide)<=REC_MOOD_SPAN))return;
     var t=stat(d),share=t.gm/d.ids.length,sc=0,bonus=(exp&&d.mood===exp)?15*conf:0;
+    /* similar artists (Last.fm): 0 to 45 points for how close this song's artist is to artists already in the deck */
+    var sp=0;if(simK){var st=simToDeck(simK,d,id);sp=Math.min(st.sum,1.5)/1.5*45}
     if(slide!==null){
       /* slider on: artist matches still outrank everything else, but within a tier the mood you dialled in decides */
       var fit=d.mood?1-Math.min(Math.abs(moodRank(d)-slide),4)/4:0;
-      if(t.am>0)sc=100+Math.min(t.am,5)*3+share*5+fit*30;
-      else if(share>=0.4&&t.gm>=2)sc=Math.min(share*100,85)+fit*12;
+      if(t.am>0)sc=100+Math.min(t.am,5)*3+share*5+fit*30+sp*0.2;
+      else if(share>=0.4&&t.gm>=2)sc=Math.min(share*100,85)+fit*12+sp*0.5;
+      else if(sp>=10)sc=25+sp+fit*12;
     }
-    else if(t.am>0)sc=100+Math.min(t.am,5)*10+share*10+bonus*0.4;
-    else if(share>=0.4&&t.gm>=2)sc=share*100+bonus;
-    else if(bonus>0&&share>=0.25&&t.gm>=2)sc=share*100+bonus;
+    else if(t.am>0)sc=100+Math.min(t.am,5)*10+share*10+bonus*0.4+sp*0.2;
+    else if(share>=0.4&&t.gm>=2)sc=share*100+bonus+sp*0.5;
+    else if(bonus>0&&share>=0.25&&t.gm>=2)sc=share*100+bonus+sp*0.5;
+    else if(sp>=10)sc=25+sp+bonus*0.5;
     if(sc>0)out.push({id:d.id,sc:sc,n:d.ids.length});
   });
   out.sort(function(a,b){return b.sc-a.sc||b.n-a.n});
