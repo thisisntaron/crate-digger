@@ -43,16 +43,18 @@ def keys(artist):
 
 
 def load_key():
-    """Returns (key, where it came from). The key itself is never printed."""
-    key = os.environ.get("LASTFM_API_KEY", "").strip()
-    src = "LASTFM_API_KEY"
+    """Returns (key, where it came from). Last.fm keys are 32 letters and digits; anything else is skipped (and reported). The key is never printed."""
+    cands = []
     for f in KEY_FILES:
-        if not key and os.path.exists(f):
-            key = open(f).read().strip().strip("\"'")
-            src = f.replace(HOME, "~")
-    if not key:
-        raise SystemExit("No Last.fm key found. Run:  pbpaste > ~/.lastfm_key   (copy the key first)")
-    return key, src
+        if os.path.exists(f):
+            cands.append((f.replace(HOME, "~"), open(f).read().strip().strip("\"'")))
+    cands.append(("LASTFM_API_KEY", os.environ.get("LASTFM_API_KEY", "").strip().strip("\"'")))
+    for src, k in cands:
+        if re.fullmatch(r"[0-9a-fA-F]{32}", k):
+            return k, src
+        if k:
+            print("  skipped %s: %d characters, a Last.fm key has 32" % (src, len(k)), flush=True)
+    raise SystemExit("No usable Last.fm key found. Copy your 32 character key, then run:  pbpaste > ~/.lastfm_key")
 
 
 def get(url, tries=3):
