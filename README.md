@@ -246,6 +246,7 @@ The cloud workspace and the Linux VM Claude uses **cannot reach Apple (iTunes), 
 | `yt_match.py` | Finds the exact YouTube Music video for each Spotify song (ytmusicapi, private venv, no login) | `crate-ytmap.json` |
 | `yt_playlists.py` | Creates real private YouTube Music playlists from decks using exact ids. Needs a one-time header copy (see its docstring); `list`, `--min 20`, `--again`, `--dry` options | playlists on YouTube |
 | `genre_retag.py` | Looser genre mapping from saved tags, no key or network needed | `crate-genre-retag.json`, `crate-genre-left.json` |
+| `genre_free.py` | Free tag source now that Last.fm tag calls need Pro (error 33, Dec 2026): MusicBrainz tags (exact name, 1 call per second), Deezer album genres when MusicBrainz has nothing. Fills only artists with no tags and writes into the caches the other tools read (`~/.crate-digger-spotify.json`, `~/.crate-digger-lastfm.json`); own cache `~/.crate-digger-freetags.json`. `--sample 40` first | `crate-genre-free-report.txt` |
 | `lastfm_check.py` | Tests which Last.fm calls the key may still make (genre lookups, similar artists) after Last.fm's Pro requirement | prints OK or BLOCKED per call |
 | `similar_artists.py` | Similar artists for every library artist: Deezer related artists plus tag similarity fill. `--sample 50` first for a hit rate report; full run is about 4,000 Deezer calls (10 to 15 minutes), resumable, cache in `~/.crate-digger-deezer.json` | `crate-similar.json` (becomes `similar.json`), `crate-similar-report.txt` |
 

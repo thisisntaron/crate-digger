@@ -174,7 +174,7 @@ def main(argv):
     problem = lastfm_probe(key)
     if problem:
         print("PROBLEM: " + problem, flush=True)
-        print("Genres cannot be looked up right now. Clips and art still can.", flush=True)
+        print("Genres cannot be looked up from Last.fm right now (it needs Pro). Run genre_free.py to fill tags from free sources. Clips and art still work.", flush=True)
         lastfm_ok = False
     else:
         print("Last.fm is answering.", flush=True)
@@ -192,12 +192,12 @@ def main(argv):
         cache = {"songs": {}, "artists": {}}
     # songs saved earlier with no genre because Last.fm did not answer: ask again
     fixed = tried = lf = 0
-    for s in (songs if lastfm_ok else []):
+    for s in songs:
         c = cache["songs"].get(s["i"])
         if not c or c.get("g"):
             continue
         ak = s["a"].lower()
-        if not cache["artists"].get(ak):
+        if not cache["artists"].get(ak) and lastfm_ok:
             tags = lastfm_tags(key, re.split(r",", s["a"])[0].strip())
             tried += 1
             if tags is not None:

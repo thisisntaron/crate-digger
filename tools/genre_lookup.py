@@ -177,6 +177,8 @@ def api_get(key, params):
                 code = data.get("error")
                 if code == 10:
                     raise SystemExit("Last.fm rejected the API key. Check the key in ~/.lastfm_key")
+                if code == 33:
+                    raise SystemExit("Last.fm now requires a Pro subscription for this call (error 33). Run genre_free.py instead; it fills the same tag cache from free sources, then run this again.")
                 if code in (8, 11, 16, 29):      # temporary trouble or rate limit
                     time.sleep(2 * (attempt + 1))
                     continue
