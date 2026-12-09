@@ -300,7 +300,7 @@ def main(argv):
                 continue
             fails = 0
             cache[n] = r
-            if i % 100 == 0:
+            if i % (10 if sample else 100) == 0:
                 save_cache(cache)
                 print("  %d / %d" % (i, len(todo)), flush=True)
     except KeyboardInterrupt:
