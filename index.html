@@ -314,7 +314,11 @@ input.deckname{font:800 28px/1.1 var(--font-display);letter-spacing:-.015em;back
   .ov:has(#radial) .recwrap{grid-row:span var(--r2,1)}
   .ov:has(#radial) .recrow{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-.ov-top .tr{display:flex;gap:8px;align-items:center}
+.ov-top .tr{display:flex;gap:6px;align-items:center}
+.ov-top .mono,.ov-top .tr .btn{white-space:nowrap}
+.ov-top .tr .btn{padding-left:10px;padding-right:10px}
+@media (max-width:420px){.ov-top .tr{gap:4px}.ov-top .tr .btn{font-size:13px;padding:6px 8px}.ov-top .tr .chip{font-size:12px;padding:6px 9px}.ov-top .mono{font-size:11px}}
+@media (max-width:380px){.ov-top:has(.tr)>.mono{display:none}.ov-top:has(.tr){justify-content:flex-end}}
 .stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;min-height:0}
 .hint{color:var(--muted);font-size:14px;margin:0}
 .flipwrap{width:min(74vw,300px);aspect-ratio:5/7;perspective:1100px;border-radius:12px;animation:rise .35s ease-out}
@@ -2103,7 +2107,7 @@ function gotoNext(auto){
 function advanceIfQueue(){if(ST.radial&&ST.radial.q){gotoNext(true);return true}return false}
 /* Recycle: the song rests out of the draw until RECYCLE_COOLDOWN more packs have been opened, then comes back in a "returning" pack
    (grouped with other songs recycled at the same time) that is offered before ordinary packs. If no packs are left, resting songs come back early. */
-var RECYCLE_COOLDOWN=15;
+var RECYCLE_COOLDOWN=50;
 function heldList(){if(!S.hold)S.hold=[];return S.hold}
 function recycle(id){
   delete S.owned[id];
@@ -2243,7 +2247,7 @@ function renderOverlay0(){
   if(o.phase==='cards'){
     var c=o.cards[o.i],last=o.i===o.cards.length-1;
     var dots=o.cards.map(function(_,k){return '<i class="'+(k<=o.i?'on':'')+'"></i>'}).join('');
-    el.innerHTML='<div class="ov"><div class="ov-top"><span class="mono">Card '+(o.i+1)+' of '+o.cards.length+'</span><span class="tr">'+autoChip()+'<button class="btn ghost" data-act="skip">Skip rest</button></span></div>'
+    el.innerHTML='<div class="ov"><div class="ov-top"><span class="mono">Card '+(o.i+1)+' of '+o.cards.length+'</span><span class="tr">'+autoChip()+'<button class="btn ghost" data-act="recycle-rest">'+(o.confirmRec?'Sure? Tap again':'Recycle rest')+'</button><button class="btn ghost" data-act="skip">Skip rest</button></span></div>'
       +'<div class="stage"><div class="radial" id="radial"><div class="rwrap"><input id="rsearch" class="rsearch" type="search" placeholder="Search playlists, artists or songs" value="'+esc(ST.rq||'')+'" autocomplete="off" aria-label="Search playlists, artists or songs"><div class="ring" id="ring"></div></div>'
       +'<div class="cwrap"><div class="cin">'+card(c.id,0,'<div class="pv" id="pv">'+pvHtml(c.id)+'</div>')+'</div></div></div></div>'
       +'<div class="dock">'
@@ -2468,6 +2472,16 @@ document.addEventListener('click',function(e){
     case 'tear':tear();break;
     case 'flip':flipTap();break;
     case 'next':finishCard('kept');break;
+    case 'recycle-rest':{
+      var ro=ST.open;if(!ro||ro.phase!=='cards')break;
+      if(!ro.confirmRec){ro.confirmRec=true;renderOverlay();break}
+      ro.confirmRec=false;sndStop();
+      var rn=0;
+      for(var ri=ro.i;ri<ro.cards.length;ri++){var rc=ro.cards[ri];if(rc.fate||deckCount(rc.id)>0)continue;recycle(rc.id);rc.fate='recycled';rn++}
+      for(var rj=ro.i;rj<ro.cards.length;rj++)if(!ro.cards[rj].fate)ro.cards[rj].fate='kept';
+      ro.phase='summary';
+      if(rn)toast(rn+(rn===1?' song':' songs')+' recycled. '+(rn===1?'It comes':'They come')+' back after '+RECYCLE_COOLDOWN+' more packs.');
+      renderOverlay();render();break}
     case 'skip':sndStop();if(ST.open){ST.open.phase='summary';renderOverlay()}break;
     case 'again':
       sndStop();ST.open=null;

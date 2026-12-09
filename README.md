@@ -133,7 +133,7 @@ Rules enforced by the code: a song is in at most one deck (`leaveOtherDecks`); `
 ### 4.2 Tabs and features
 
 * **Packs**: unopened packs. Opening shows cards face up one at a time, then a sort screen.
-* **Sort screen / radial menu**: per card, choose a deck, "+ New deck", Junk, or Recycle (the song rests for `RECYCLE_COOLDOWN` packs, then comes back in a "returning" pack that is offered before ordinary packs; songs recycled together return together; if no packs are left, resting songs return early). A bottom row has `+ New deck`, `Junk`, `Recycle`. "Next song" and an auto advance toggle step through unsorted cards.
+* **Sort screen / radial menu**: per card, choose a deck, "+ New deck", Junk, or Recycle (the song rests for `RECYCLE_COOLDOWN` packs, then comes back in a "returning" pack that is offered before ordinary packs; songs recycled together return together; if no packs are left, resting songs return early). A bottom row has `+ New deck`, `Junk`, `Recycle`. "Next song" and an auto advance toggle step through unsorted cards. While opening a pack the top bar has "Recycle rest" (asks for a second tap) which recycles the current and remaining cards that are not in a deck yet, and "Skip rest" which keeps them as unsorted cards.
 * **Cards**: the collection grid. Filters: All, Unsorted, and per genre. Sort: Newest, Genre, Title A to Z, Artist A to Z. Search.
 * **Decks**: list with search and a **sort menu** (Ready first, Most songs, Fewest songs, Name A to Z, Name Z to A, Mood low to high, Mood high to low, Newest, Oldest; stored in `crate-dsort`). Buttons: New deck, Tag moods, Fuse similar decks. Deck page: rename, add songs, remove, move, mood picker, Split by artist (30+ songs), export, archive.
 * **Listen**: pick a mood ("Any mood" shows three decks from three different moods). Needs decks with at least `LISTEN_MIN` (20) songs. Plays a deck shuffled. "Open in" toggles regular YouTube vs YouTube Music. Plain `music.youtube.com/watch_videos` queues do not work, so YouTube Music mode needs the optional queue server (`server/README.md`, More tab, "YouTube Music queue server"; settings in localStorage `crate-queue`, per device). With it on, Play shuffled sends the shuffled ids to the server, which makes a private YouTube Music playlist and returns a link; a "last queue" card with an Open button stays on the Listen page. If the server is unreachable or its login expired, the app opens a regular YouTube queue instead.
@@ -143,7 +143,7 @@ Rules enforced by the code: a song is in at most one deck (`leaveOtherDecks`); `
 ### 4.3 Key constants
 
 ```
-PACK_SIZE=5   DECK_MAX=50   EXPORT_MIN=30   LISTEN_MIN=20   RECYCLE_COOLDOWN=15
+PACK_SIZE=5   DECK_MAX=50   EXPORT_MIN=30   LISTEN_MIN=20   RECYCLE_COOLDOWN=50
 FUSE_SKIP=55  FUSE_MOOD_GAP=1   REC_MAX=6   REC_MOOD_SPAN=2
 MIN_PER_SONG=3.5 (minutes, for roadtrip length)
 ```
@@ -338,7 +338,7 @@ These are Aaron's standing preferences for how the work is done:
 * Hold any listed song to preview it; sort-screen search also matches song titles.
 * Optional queue server (`server/`) so Listen can start in YouTube Music.
 * Last.fm similar artists (`similar.json`) feed recommendations, Add songs and Fuse.
-* Recycled songs rest for 15 packs before returning (`S.hold`, `S.opened`).
+* Recycled songs rest for 50 packs before returning (`S.hold`, `S.opened`).
 * Add songs list is ordered by closeness to the open deck: same artist, similar bands (artists already placed in the same other decks as this deck's artists), same genre, everything else (`addRelevance`). Search keeps the same order without headers.
 
 `git log` has the full history (about 105 commits).
