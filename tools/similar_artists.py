@@ -43,13 +43,16 @@ def keys(artist):
 
 
 def load_key():
+    """Returns (key, where it came from). The key itself is never printed."""
     key = os.environ.get("LASTFM_API_KEY", "").strip()
+    src = "LASTFM_API_KEY"
     for f in KEY_FILES:
         if not key and os.path.exists(f):
-            key = open(f).read().strip()
+            key = open(f).read().strip().strip("\"'")
+            src = f.replace(HOME, "~")
     if not key:
         raise SystemExit("No Last.fm key found. Run:  pbpaste > ~/.lastfm_key   (copy the key first)")
-    return key
+    return key, src
 
 
 def get(url, tries=3):
@@ -95,19 +98,54 @@ def library():
     return lib
 
 
+def lf(url):
+    """One Last.fm call. Returns (data, problem): data is the parsed answer (it may hold Last.fm's own error), problem is short text about HTTP or network trouble."""
+    problem = "no answer"
+    for a in range(3):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=25) as r:
+                return json.loads(r.read().decode("utf-8")), None
+        except urllib.error.HTTPError as e:
+            try:
+                body = json.loads(e.read().decode("utf-8"))
+            except Exception:
+                body = None
+            if isinstance(body, dict) and body.get("error"):
+                return body, None
+            problem = "HTTP %d" % e.code
+            if e.code in (429, 500, 502, 503, 504):
+                time.sleep(4 * (a + 1))
+                continue
+            return None, problem
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+            problem = type(e).__name__
+            time.sleep(2 * (a + 1))
+    return None, problem
+
+
+FATAL = {4: "login to Last.fm failed", 9: "session key problem", 10: "Last.fm does not accept this API key",
+         26: "this API key is suspended", 13: "bad signature"}
+
+
 def similar(key, artist):
+    """Returns a list of [name, match 0-100] (empty if Last.fm does not know the artist) or ('fail', reason) for temporary trouble.
+    Exits with a clear message if the key itself is refused."""
     q = urllib.parse.urlencode({"method": "artist.getsimilar", "artist": artist, "limit": LIMIT, "autocorrect": 1,
                                 "api_key": key, "format": "json"})
-    raw = get("https://ws.audioscrobbler.com/2.0/?" + q)
+    d, problem = lf("https://ws.audioscrobbler.com/2.0/?" + q)
     time.sleep(PAUSE)
-    if raw is None:
-        return "fail"
-    try:
-        d = json.loads(raw.decode("utf-8"))
-    except ValueError:
-        return "fail"
-    if d.get("error"):
-        return "fail" if d["error"] in (8, 11, 16, 29) else []     # temporary trouble vs "artist not found"
+    if d is None:
+        return ("fail", problem)
+    err = d.get("error")
+    if err:
+        if err in FATAL:
+            raise SystemExit("Last.fm refused the request (error %s: %s). Message from Last.fm: %s" % (err, FATAL[err], d.get("message")))
+        if err == 29:
+            time.sleep(15)
+            return ("fail", "rate limited")
+        if err == 6:
+            return []
+        return ("fail", "Last.fm error %s: %s" % (err, d.get("message")))
     arts = (d.get("similarartists") or {}).get("artist") or []
     if isinstance(arts, dict):
         arts = [arts]
@@ -176,7 +214,12 @@ def main(argv):
     if "--sample" in argv:
         i = argv.index("--sample")
         sample = int(argv[i + 1]) if len(argv) > i + 1 and argv[i + 1].isdigit() else 50
-    key = load_key()
+    key, src = load_key()
+    print("Last.fm key found in %s (%d characters)" % (src, len(key)), flush=True)
+    probe = similar(key, "Radiohead")
+    if isinstance(probe, tuple):
+        raise SystemExit("Test call to Last.fm failed: %s. Nothing else was tried." % probe[1])
+    print("Last.fm answers, good.", flush=True)
     os.makedirs(DL, exist_ok=True)
     print("Reading your library...", flush=True)
     lib = library()
@@ -195,10 +238,10 @@ def main(argv):
     try:
         for i, n in enumerate(todo, 1):
             r = similar(key, lib[n][0])
-            if r == "fail":
+            if isinstance(r, tuple):
                 fails += 1
                 if fails >= 6:
-                    print("\nLast.fm is not answering. Saved what we have; run again later.")
+                    print("\nLast.fm stopped answering (last problem: %s). Saved what we have; run again later." % r[1])
                     break
                 continue
             fails = 0
