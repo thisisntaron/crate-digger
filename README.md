@@ -338,6 +338,7 @@ These are Aaron's standing preferences for how the work is done:
 * Hold any listed song to preview it; sort-screen search also matches song titles.
 * Optional queue server (`server/`) so Listen can start in YouTube Music.
 * Last.fm similar artists (`similar.json`) feed recommendations, Add songs and Fuse.
+* Genre guesses for 67 formerly Other or ungenred Spotify songs were applied 2026-12-09 from similar-artist votes (neighbors in `similar.json`, at least 50% agreement); 244 songs remain Other.
 * Recycled songs rest for 50 packs before returning (`S.hold`, `S.opened`).
 * Add songs list is ordered by closeness to the open deck: same artist, similar bands (artists already placed in the same other decks as this deck's artists), same genre, everything else (`addRelevance`). Search keeps the same order without headers.
 
