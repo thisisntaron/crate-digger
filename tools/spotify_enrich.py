@@ -25,7 +25,7 @@ HOME = os.path.expanduser("~")
 KEY_FILE = os.path.join(HOME, ".lastfm_key")
 CACHE = os.path.join(HOME, ".crate-digger-spotify.json")
 OUT = os.path.join(HOME, "Downloads", "crate-spotify.json")
-SRC = "https://thisisntaron.github.io/crate-digger/spotify.json"
+SRC = "https://thisisntaron.github.io/crate-digger/data/spotify.json"
 PAUSE_APPLE = 3.2
 PAUSE_LASTFM = 0.25
 

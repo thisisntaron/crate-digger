@@ -23,7 +23,7 @@ HOME = os.path.expanduser("~")
 DL = os.path.join(HOME, "Downloads")
 CACHE = os.path.join(HOME, ".crate-digger-deezer.json")
 TAG_CACHES = [os.path.join(HOME, ".crate-digger-spotify.json"), os.path.join(HOME, ".crate-digger-lastfm.json")]
-SPOTIFY_URL = "https://thisisntaron.github.io/crate-digger/spotify.json"
+SPOTIFY_URL = "https://thisisntaron.github.io/crate-digger/data/spotify.json"
 CSV_URL = ("https://docs.google.com/spreadsheets/d/e/2PACX-1vTpAbQo86ASNj3YvSTYo-3nDC2epbO2iboE0D3GSpOLHQStVAIv8OGuILUe9ZHTjHl7EUjBt_JO-ENm/"
            "pub?gid=0&single=true&output=csv")
 LIMIT = 20          # similar artists kept per artist

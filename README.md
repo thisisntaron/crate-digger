@@ -27,19 +27,19 @@ Design language: dark theme, generated "sleeve" art per genre when no real cover
 ## 2. Repository layout
 
 ```
-index.html            The entire app: HTML, CSS and JavaScript in one file (about 170 KB)
+index.html            The entire app: HTML, CSS and JavaScript in one file (about 190 KB)
 manifest.webmanifest  PWA manifest (name, colours, icons)
-icon-180/192/512.png  Home screen icons
-spotify.json          The Spotify library, about 3,860 songs, with enrichment (see section 5)
-art.json              Cover art for YouTube-sheet songs, base64 JPEGs (about 4 MB)
-previews.json         Apple 30 second clip URLs for YouTube-sheet songs, {videoId: url}
-ytmap.json            Spotify id -> exact YouTube video id, {spotifyId: [videoId, score]}
-similar.json          similar artists, top 20 per library artist (Deezer related artists, tag similarity fills gaps) (section 3.4; made by tools/similar_artists.py)
-cloud-sync.gs         Google Apps Script, single-user cloud save (older)
-cloud-sync-multi.gs   Google Apps Script, per-person cloud saves (newer)
+README.md             This file
+.gitignore            __pycache__ and *.pyc only
+data/                 What the page loads at start (served as data/<name>.json)
+  spotify.json          The Spotify library, about 3,860 songs, with enrichment (see section 5)
+  art.json              Cover art and Apple clip URLs for YouTube-sheet songs, base64 JPEGs (about 4 MB)
+  ytmap.json            Spotify id -> exact YouTube video id, {spotifyId: [videoId, score]}
+  similar.json          Similar artists, top 20 per library artist (section 3.4; made by tools/similar_artists.py)
+icons/                Home screen icons (180, 192 and 512 px)
+cloud/                Google Apps Script for optional cloud save: cloud-sync.gs (single user, older), cloud-sync-multi.gs (per person, newer)
 tools/                Mac-side Python scripts that do the lookups the browser cannot (section 7)
 server/               Optional queue server for Listen in YouTube Music, runs on the home Ubuntu box in Docker (server/README.md)
-.gitignore            __pycache__ and *.pyc only
 ```
 
 There is no build step, no package manager and no framework. The site itself needs no server (the optional `server/` is only for Listen in YouTube Music). Editing `index.html` and pushing to `main` deploys the site. GitHub Pages serves the repo root.
@@ -70,7 +70,7 @@ Row rules in the app (`parseRows`): needs `Song` and `link` headers; a blank tit
 
 **Rule for assistants:** the only thing ever written back to this sheet is the Genre column of Song list. Do not edit anything else in it. Deleting a row is only done when Aaron explicitly asks.
 
-### 3.2 Spotify library (`spotify.json`)
+### 3.2 Spotify library (`data/spotify.json`)
 
 A JSON array. Each entry:
 
@@ -84,20 +84,19 @@ A JSON array. Each entry:
 * `u` album art URL (Apple CDN), when found.
 * `d` truthy once the song has been looked up. **Only songs with `d` become packs.** The rest wait their turn. Enrichment runs in the order packs unlock.
 
-Songs the Spotify export has in common with the YouTube sheet were deduplicated (the sheet version wins; its Apple clip was copied into `previews.json`).
+Songs the Spotify export has in common with the YouTube sheet were deduplicated (the sheet version wins; its Apple clip was copied into `data/art.json`).
 
-### 3.3 `ytmap.json`
+### 3.3 `data/ytmap.json`
 
 `{ "<spotifyId>": ["<youtube video id>", score] }`. Produced by `tools/yt_match.py` using ytmusicapi. It gives every Spotify song an exact YouTube video so the app can (a) play a 22 second snippet through the YouTube player, (b) borrow the video thumbnail as cover art when Apple has none, and (c) build exact-id YouTube queues. Score is a match confidence; hand-found links were written at 1.0. Songs without a clear match are deliberately absent.
 
-### 3.4 `similar.json`
+### 3.4 `data/similar.json`
 
 `{ "v":1, "n":[artist names], "s":{ "<index into n of a library artist>": [[<index of similar artist>, match 0-100], ...] } }`. Made on the Mac by `tools/similar_artists.py`. Source 1 is Deezer's public related-artists endpoint (no key; exact name match only; the ranked list becomes match 90 down to 40, top 20, kept including artists Aaron does not own so a "discover" feature is possible later). Source 2 fills artists Deezer cannot answer: cosine similarity of the Last.fm tags already cached on the Mac (`~/.crate-digger-spotify.json`, `~/.crate-digger-lastfm.json`), library artists only, match scored 20 to 80. Last.fm's own `artist.getSimilar` was dropped because Last.fm began requiring a Pro subscription for API keys (error 33, December 2026). The app lazy-loads it (`loadSimilar`), normalises names with `simNorm` (must match `norm()` in the script: lowercase, no accents, `&` becomes `and`, letters and digits only, leading "the" dropped) and builds `SIM[a][b]` = 0..1. Missing file means every similarity feature quietly does nothing. Used by: sort-screen deck recommendations (`recDecks`, up to 45 points), the Add songs "Similar bands" group (`addRelevance`), Fuse similar decks (`deckSim`, with a "Similar artists (X and Y)" reason). Deezer data is listener overlap too, so tiny artists often fall back to the coarser tag similarity or have nothing.
 
-### 3.5 `art.json` and `previews.json`
+### 3.5 `data/art.json`
 
-* `art.json`: `{ "<videoId>": { "a": "<base64 jpeg>", "s": "yt", "p": <optional> } }`. Small square covers for sheet songs. `s:'yt'` means the cover came from a YouTube thumbnail and is cropped (square cover inside a 4:3 frame).
-* `previews.json`: `{ "<videoId>": "<apple clip url>" }`.
+`{ "<videoId>": { "a": "<base64 jpeg>", "s": "yt", "p": "<apple clip url>", "bpm": <optional> } }`. Small square covers for sheet songs plus their Apple 30 second clip (`p`). `s:'yt'` means the cover came from a YouTube thumbnail and is cropped (square cover inside a 4:3 frame). An entry may hold only `p` (a clip with no cover). The app reads clips and covers only from this file; the old separate `previews.json` was never read and was merged into it and removed (2026-12-10).
 
 If a song has no real art, the app draws a generated sleeve from the genre's motif (section 6.4).
 
@@ -115,6 +114,7 @@ Everything is saved to `localStorage` under key `crate-digger-v3` as one object 
 S = {
   seq, nid,                 // counters; nid is the next pack/deck id
   opened, hold,             // opened = packs torn so far; hold = [{id, due}] recycled songs resting until opened >= due
+  lroll, lcool,             // Listen cooldown: lroll = Any mood rolls so far; lcool = {deckId: roll it was played at}
   owned:  { songId: {n: order} },   // cards the player has opened
   packs:  [ {id, ids:[5 song ids]} ],  // unopened packs
   decks:  [ {id, name, ids:[...], ex?:timestamp, mood?:'chill'} ],
@@ -136,14 +136,14 @@ Rules enforced by the code: a song is in at most one deck (`leaveOtherDecks`); `
 * **Sort screen / radial menu**: per card, choose a deck, "+ New deck", Junk, or Recycle (the song rests for `RECYCLE_COOLDOWN` packs, then comes back in a "returning" pack that is offered before ordinary packs; songs recycled together return together; if no packs are left, resting songs return early). A bottom row has `+ New deck`, `Junk`, `Recycle`. "Next song" and an auto advance toggle step through unsorted cards. While opening a pack the top bar has "Recycle rest" (asks for a second tap) which recycles the current and remaining cards that are not in a deck yet, and "Skip rest" which keeps them as unsorted cards.
 * **Cards**: the collection grid. Filters: All, Unsorted, and per genre. Sort: Newest, Genre, Title A to Z, Artist A to Z. Search.
 * **Decks**: list with search and a **sort menu** (Ready first, Most songs, Fewest songs, Name A to Z, Name Z to A, Mood low to high, Mood high to low, Newest, Oldest; stored in `crate-dsort`). Buttons: New deck, Tag moods, Fuse similar decks. Deck page: rename, add songs, remove, move, mood picker, Split by artist (30+ songs), export, archive.
-* **Listen**: pick a mood ("Any mood" shows three decks from three different moods). Needs decks with at least `LISTEN_MIN` (20) songs. Plays a deck shuffled. "Open in" toggles regular YouTube vs YouTube Music. Plain `music.youtube.com/watch_videos` queues do not work, so YouTube Music mode needs the optional queue server (`server/README.md`, More tab, "YouTube Music queue server"; settings in localStorage `crate-queue`, per device). With it on, Play shuffled sends the shuffled ids to the server, which makes a private YouTube Music playlist and returns a link; a "last queue" card with an Open button stays on the Listen page. If the server is unreachable or its login expired, the app opens a regular YouTube queue instead.
+* **Listen**: pick a mood ("Any mood" shows three decks from three different moods). A playlist you play sits out the next `LISTEN_COOLDOWN` (15) Any mood rolls (a roll is tapping the Any mood tile or "Show other choices"); if fewer than three are left the longest-rested ones return early; specific mood tiles are unaffected. Needs decks with at least `LISTEN_MIN` (20) songs. Plays a deck shuffled. "Open in" toggles regular YouTube vs YouTube Music. Plain `music.youtube.com/watch_videos` queues do not work, so YouTube Music mode needs the optional queue server (`server/README.md`, More tab, "YouTube Music queue server"; settings in localStorage `crate-queue`, per device). With it on, Play shuffled sends the shuffled ids to the server, which makes a private YouTube Music playlist and returns a link; a "last queue" card with an Open button stays on the Listen page. If the server is unreachable or its login expired, the app opens a regular YouTube queue instead.
 * **Roadtrips**: builds a long playlist (by hours) from several decks, ordered low to high energy, high to low, or deck by deck, filtered by mood.
 * **More**: library sync status, backup save and load, cloud sync setup, junk list, reset.
 
 ### 4.3 Key constants
 
 ```
-PACK_SIZE=5   DECK_MAX=50   EXPORT_MIN=30   LISTEN_MIN=20   RECYCLE_COOLDOWN=50
+PACK_SIZE=5   DECK_MAX=50   EXPORT_MIN=30   LISTEN_MIN=20   LISTEN_COOLDOWN=15   RECYCLE_COOLDOWN=50
 FUSE_SKIP=55  FUSE_MOOD_GAP=1   REC_MAX=6   REC_MOOD_SPAN=2
 MIN_PER_SONG=3.5 (minutes, for roadtrip length)
 ```
@@ -158,13 +158,13 @@ Nine moods, ordered low to high energy in `MOODS`: sad, ponderous, dreamy, chill
 
 ### 4.6 Playback
 
-Order of preference for a song snippet: Apple clip (`p` in spotify.json or previews.json) via an `<audio>` element; else the YouTube player (`ytVid(id)` maps a Spotify id to its video through `YTMAP`) playing about 22 seconds from inside the song; else a generated synth jingle (genre scale, tempo, drums, section "synth previews"). The YouTube player lives in a hidden 200 px box (`#ytbox`) off screen.
+Order of preference for a song snippet: Apple clip (`p` in data/spotify.json or data/art.json) via an `<audio>` element; else the YouTube player (`ytVid(id)` maps a Spotify id to its video through `YTMAP`) playing about 22 seconds from inside the song; else a generated synth jingle (genre scale, tempo, drums, section "synth previews"). The YouTube player lives in a hidden 200 px box (`#ytbox`) off screen.
 
 ### 4.7 Cover art priority (`artUrl`)
 
 1. `SPX[id].u` (Apple album art for Spotify songs)
 2. `ytThumb(id)`: `https://i.ytimg.com/vi/<video>/hqdefault.jpg` for Spotify songs with no Apple art but a ytmap entry
-3. `art.json` entry (base64 turned into a blob URL)
+3. `data/art.json` entry (base64 turned into a blob URL)
 4. generated sleeve from the genre motif
 
 ### 4.8 Export
@@ -176,7 +176,7 @@ Order of preference for a song snippet: Apple clip (`p` in spotify.json or previ
 ### 4.9 Backup and cloud sync
 
 * **Backup**: More tab saves `crate-digger-backup.json` (the whole state `S` plus metadata) and can load one. On iOS it uses the share sheet; elsewhere it overwrites in place when the browser allows.
-* **Cloud sync**: optional. The user pastes `cloud-sync.gs` (or `cloud-sync-multi.gs` for several people) into the sheet's Apps Script, deploys it as a Web app (execute as me, access anyone), and enters the Web app URL and a secret word in the app. The script stores the save in a hidden tab (`Crate Digger Save`) split into 40,000 character cells. It has revision numbers and the app prompts on conflict. The secret word and the Web app URL are **not** in the repo and must never be committed or pasted into chat. If lost, redeploy the script and set a new secret.
+* **Cloud sync**: optional. The user pastes `cloud/cloud-sync.gs` (or `cloud/cloud-sync-multi.gs` for several people) into the sheet's Apps Script, deploys it as a Web app (execute as me, access anyone), and enters the Web app URL and a secret word in the app. The script stores the save in a hidden tab (`Crate Digger Save`) split into 40,000 character cells. It has revision numbers and the app prompts on conflict. The secret word and the Web app URL are **not** in the repo and must never be committed or pasted into chat. If lost, redeploy the script and set a new secret.
 
 ### 4.10 Genres (`GEN`)
 
@@ -193,9 +193,9 @@ Anything the sheet calls a genre the app does not know becomes **Other** (functi
 | Detail | YouTube sheet songs | Spotify songs |
 |---|---|---|
 | Genre | Last.fm artist tags, mapped by rules, written to sheet column G | Last.fm tags mapped in `spotify_enrich.py`, stored as `g` |
-| Cover art | iTunes cover, or the YouTube thumbnail for "Topic" uploads, into `art.json` | Apple art URL `u`; else YouTube thumbnail via ytmap |
-| Clip | iTunes 30 second preview into `previews.json` | Apple preview `p`; else YouTube snippet via ytmap |
-| Exact video | the id in the link | `ytmap.json` |
+| Cover art | iTunes cover, or the YouTube thumbnail for "Topic" uploads, into `data/art.json` | Apple art URL `u`; else YouTube thumbnail via ytmap |
+| Clip | iTunes 30 second preview into the `p` field in `data/art.json` | Apple preview `p`; else YouTube snippet via ytmap |
+| Exact video | the id in the link | `data/ytmap.json` |
 
 When Last.fm has nothing (small bands), genres are set by hand or by web search. Hand labels always win and are never overwritten.
 
@@ -209,20 +209,20 @@ Nothing to do. Zapier adds rows; the app picks them up on load and makes packs.
 ### 6.2 Get genre, art and clips for newly added YouTube songs
 On the Mac, double-click `run-update-songs.command` in Downloads (section 7.2). It writes `song-genres.csv`, `crate-art.json`, `crate-previews.json` to Downloads. Then (Claude, with the files uploaded):
 1. Write the genres into column G of Song list for the new rows only.
-2. Merge `crate-art.json` into `art.json` and `crate-previews.json` into `previews.json`.
+2. Merge `crate-art.json` into `data/art.json` and copy each clip from `crate-previews.json` into that song's `p` (a clip-only entry `{"p": url}` is fine).
 3. Commit and push.
 
 ### 6.3 Enrich more Spotify songs
-`python3 crate_update.py spotify 600` (or the launcher). Produces `crate-spotify.json` with new `g`, `p`, `u`, `d`. Merge into `spotify.json` by id, never dropping hand-made fixes. Then run `yt_match.py` for new songs, merge `crate-ytmap.json` into `ytmap.json`.
+`python3 crate_update.py spotify 600` (or the launcher). Produces `crate-spotify.json` with new `g`, `p`, `u`, `d`. Merge into `data/spotify.json` by id, never dropping hand-made fixes. Then run `yt_match.py` for new songs, merge `crate-ytmap.json` into `data/ytmap.json`.
 
 ### 6.4 Fix "Other" and blank genres
-`tools/genre_retag.py` (launcher `run-genre-retag.command`) re-reads the saved Last.fm tags with looser rules (minimum tag weight 6 instead of 25, extra tags such as experimental, glitch, emocore) and writes `crate-genre-retag.json` (`{id: genre}`) and `crate-genre-left.json` (artists still unplaced with their top tags). After that the remaining ones are labelled by web search or by Aaron while listening. As of the last run about 310 obscure one-song Spotify tracks were still "Other".
+Last.fm tag calls now need a paid Pro key (error 33, December 2026), so new tags come from `tools/genre_free.py` (MusicBrainz, exact name match only; low hit rate on obscure bands). The other route is a neighbor vote: guess an artist's genre from the genres of its similar artists in `data/similar.json` (leave-one-out accuracy about 74% against 46% for always guessing Indie rock; only artists with at least 1.0 of vote weight and a 50% share are guessed). Guesses are shown to Aaron before anything is applied. On 2026-12-09 this placed 67 songs; about 244 obscure one-song Spotify tracks are still "Other" and get labelled while listening.
 
 ### 6.5 Duplicates
-A song can exist as a sheet row and as a Spotify entry. Dedupe by normalised title plus first artist (strip "- Topic", brackets, "remaster"). Keep the sheet row, remove the Spotify entry from `spotify.json` and `ytmap.json`, copy its Apple clip into `previews.json`. Same song twice inside the sheet (for example "No Surprises" and "No Surprises (Remastered)"): ask before deleting a row.
+A song can exist as a sheet row and as a Spotify entry. Dedupe by normalised title plus first artist (strip "- Topic", brackets, "remaster"). Keep the sheet row, remove the Spotify entry from `data/spotify.json` and `data/ytmap.json`, copy its Apple clip into that row's `p` in `data/art.json`. Same song twice inside the sheet (for example "No Surprises" and "No Surprises (Remastered)"): ask before deleting a row.
 
 ### 6.6 Removing songs
-Songs Aaron cannot find or no longer wants: remove from `spotify.json` (and `ytmap.json`). Sheet rows are only deleted on his explicit request. The in-app Junk list is per device state.
+Songs Aaron cannot find or no longer wants: remove from `data/spotify.json` (and `data/ytmap.json`). Sheet rows are only deleted on his explicit request. The in-app Junk list is per device state.
 
 ### 6.7 Deploying
 Commit to `main` and push. GitHub Pages updates in about a minute; refresh the page. Commit messages in this project end with the attribution trailers the tooling asks for.
@@ -245,9 +245,7 @@ The cloud workspace and the Linux VM Claude uses **cannot reach Apple (iTunes), 
 | `fix_missing.py` | Retries Spotify songs with no clip and no art using fuzzy matching, produces a review list for unsure matches | `crate-fixes.json` |
 | `yt_match.py` | Finds the exact YouTube Music video for each Spotify song (ytmusicapi, private venv, no login) | `crate-ytmap.json` |
 | `yt_playlists.py` | Creates real private YouTube Music playlists from decks using exact ids. Needs a one-time header copy (see its docstring); `list`, `--min 20`, `--again`, `--dry` options | playlists on YouTube |
-| `genre_retag.py` | Looser genre mapping from saved tags, no key or network needed | `crate-genre-retag.json`, `crate-genre-left.json` |
 | `genre_free.py` | Free tag source now that Last.fm tag calls need Pro (error 33, Dec 2026): MusicBrainz tags only (exact name, 1 call per second); Deezer album genres were tried and dropped as unreliable, so unknown artists get a genre guessed from similar artists instead. Fills only artists with no tags and writes into the caches the other tools read (`~/.crate-digger-spotify.json`, `~/.crate-digger-lastfm.json`); own cache `~/.crate-digger-freetags.json`. `--sample 40` first | `crate-genre-free-report.txt` |
-| `lastfm_check.py` | Tests which Last.fm calls the key may still make (genre lookups, similar artists) after Last.fm's Pro requirement | prints OK or BLOCKED per call |
 | `similar_artists.py` | Similar artists for every library artist: Deezer related artists plus tag similarity fill. `--sample 50` first for a hit rate report; full run is about 4,000 Deezer calls (10 to 15 minutes), resumable, cache in `~/.crate-digger-deezer.json` | `crate-similar.json` (becomes `similar.json`), `crate-similar-report.txt` |
 
 Apple allows about 20 lookups a minute, so the scripts sleep about 3.2 seconds between calls and cache answers in dot files in the home folder (`~/.crate-digger-*.json`, `~/.lastfm_key`). Ctrl-C is always safe and the next run resumes.
@@ -265,7 +263,7 @@ python3 crate_update.py songs 2>&1 | tee last-update-songs.log
 read -p "Done. Press return to close."
 ```
 
-The same shape works for `run-genre-retag.command` (script `genre_retag.py`), `run-fixmissing.command` (`fix_missing.py`), `run-ytmatch.command` (`yt_match.py`) and `run-ytplaylists-*.command` (`yt_playlists.py` with `list`, `--min 10`, `--min 20`).
+The same shape works for `run-fixmissing.command` (`fix_missing.py`), `run-ytmatch.command` (`yt_match.py`) and `run-ytplaylists-*.command` (`yt_playlists.py` with `list`, `--min 10`, `--min 20`).
 
 ### 7.3 Secrets and login material
 
@@ -283,7 +281,7 @@ If the repo, the site and every device are gone:
 1. Recreate the repo `crate-digger`, enable GitHub Pages from `main`, root folder.
 2. Rebuild `index.html` from section 4 of this README. State schema (4.1), the song id rules (3.1, 3.2), the constants (4.3), and the file formats (section 3) are the contract. Keep it a single file with no dependencies.
 3. Re-publish the Song list tab as CSV and set `CSV_URL`. Re-create the Zapier zap that appends to Song list (columns in 3.1).
-4. Recover data: `spotify.json`, `art.json`, `previews.json`, `ytmap.json` are all regenerable. Spotify songs can be re-exported from the `songs from spotify` tab, then run `spotify_enrich.py` and `yt_match.py`. Art and clips for sheet songs come from `crate_update.py songs`.
+4. Recover data: everything in `data/` is regenerable. Spotify songs can be re-exported from the `songs from spotify` tab, then run `spotify_enrich.py` and `yt_match.py`. Art and clips for sheet songs come from `crate_update.py songs`.
 5. Recover progress (decks, packs, moods): the app's own backup file (`crate-digger-backup.json`, More tab) or the cloud save in the hidden `Crate Digger Save` tab of the sheet. A backup is the only copy of the user's sorting work, so keep a fresh one before large changes.
 6. Recreate the Mac launchers (7.2) and the Last.fm key file.
 
@@ -318,7 +316,7 @@ These are Aaron's standing preferences for how the work is done:
 
 ## 11. Known limits and ideas
 
-* About 310 Spotify songs are still genre "Other" (tiny bands with no tags). Plan: label while listening, or web search per artist.
+* About 244 Spotify songs are still genre "Other" (tiny bands with no tags and no similar artists in the library). Plan: label while listening.
 * Cover thumbnails for songs matched to a regular (non "Topic") video can be letterboxed or off centre.
 * YouTube Music's app ignores temporary queues, so saved playlists need `yt_playlists.py` and a fresh backup.
 * Some uncertain artist or title name fixes from `crate-fixes.json` were deliberately skipped (for example Jaded juice raiders, bedfasion, Belganas, Early eyes Parasthesia, Chris farren).
@@ -339,7 +337,9 @@ These are Aaron's standing preferences for how the work is done:
 * Optional queue server (`server/`) so Listen can start in YouTube Music.
 * Last.fm similar artists (`similar.json`) feed recommendations, Add songs and Fuse.
 * Genre guesses for 67 formerly Other or ungenred Spotify songs were applied 2026-12-09 from similar-artist votes (neighbors in `similar.json`, at least 50% agreement); 244 songs remain Other.
-* Recycled songs rest for 50 packs before returning (`S.hold`, `S.opened`).
+* Recycled songs rest for 50 packs before returning (`S.hold`, `S.opened`); "Recycle rest" button while opening a pack.
+* Listen playlist cooldown: a played playlist skips the next 15 Any mood rolls (`S.lroll`, `S.lcool`).
+* Repo tidy 2026-12-10: data files moved to `data/`, icons to `icons/`, Apps Script to `cloud/`; removed the unused `previews.json` (merged into `data/art.json`) and the finished one-off tools `genre_retag.py` and `lastfm_check.py`.
 * Add songs list is ordered by closeness to the open deck: same artist, similar bands (artists already placed in the same other decks as this deck's artists), same genre, everything else (`addRelevance`). Search keeps the same order without headers.
 
 `git log` has the full history (about 105 commits).

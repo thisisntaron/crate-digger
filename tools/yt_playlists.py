@@ -31,7 +31,7 @@ VENV = os.path.join(TOOLS, "venv")
 AUTH = os.path.join(TOOLS, "ytm-auth.json")
 HEADERS_TXT = os.path.join(HOME, "Downloads", "ytm-headers.txt")
 MADE = os.path.join(TOOLS, "yt-created.json")
-MAP_URL = "https://thisisntaron.github.io/crate-digger/ytmap.json"
+MAP_URL = "https://thisisntaron.github.io/crate-digger/data/ytmap.json"
 DECK_MAX = 30
 
 

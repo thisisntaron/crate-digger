@@ -19,7 +19,7 @@ import urllib.error, urllib.parse, urllib.request
 HOME = os.path.expanduser("~")
 CACHE = os.path.join(HOME, ".crate-digger-fixes.json")
 OUT = os.path.join(HOME, "Downloads", "crate-fixes.json")
-SRC = "https://thisisntaron.github.io/crate-digger/spotify.json"
+SRC = "https://thisisntaron.github.io/crate-digger/data/spotify.json"
 PAUSE = 3.2
 
 # Artist spellings that are certainly wrong. Matched ignoring case.

@@ -21,7 +21,7 @@ DL = os.path.join(HOME, "Downloads")
 FREE = os.path.join(HOME, ".crate-digger-freetags.json")
 SPOTIFY_CACHE = os.path.join(HOME, ".crate-digger-spotify.json")      # {"songs":..., "artists": {artist.lower(): [[tag, count], ...]}}
 SHEET_CACHE = os.path.join(HOME, ".crate-digger-lastfm.json")         # {"artist": {artist.lower(): [[tag, count], ...]}, "track": ...}
-SPOTIFY_URL = "https://thisisntaron.github.io/crate-digger/spotify.json"
+SPOTIFY_URL = "https://thisisntaron.github.io/crate-digger/data/spotify.json"
 CSV_URL = ("https://docs.google.com/spreadsheets/d/e/2PACX-1vTpAbQo86ASNj3YvSTYo-3nDC2epbO2iboE0D3GSpOLHQStVAIv8OGuILUe9ZHTjHl7EUjBt_JO-ENm/"
            "pub?gid=0&single=true&output=csv")
 UA = {"User-Agent": "CrateDigger/1.1 ( https://github.com/thisisntaron/crate-digger )"}

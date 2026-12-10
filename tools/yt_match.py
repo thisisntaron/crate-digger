@@ -25,7 +25,7 @@ TOOLS = os.path.join(HOME, ".crate-digger-tools")
 VENV = os.path.join(TOOLS, "venv")
 CACHE = os.path.join(HOME, ".crate-digger-ytmap.json")
 OUT = os.path.join(HOME, "Downloads", "crate-ytmap.json")
-SRC = "https://thisisntaron.github.io/crate-digger/spotify.json"
+SRC = "https://thisisntaron.github.io/crate-digger/data/spotify.json"
 PAUSE = 1.5
 
 

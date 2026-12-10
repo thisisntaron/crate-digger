@@ -8,8 +8,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Crate Digger">
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <title>Crate Digger</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -517,14 +517,14 @@ function spotTick(){
 /* Exact YouTube Music video ids for Spotify songs (ytmap.json: {spotifyId:[videoId,score]}), made by tools/yt_match.py. */
 var YTMAP={};
 function loadYtMap(){
-  try{fetch('ytmap.json').then(function(r){return r.ok?r.json():null}).then(function(j){if(j){YTMAP=j;artCache={};softRender()}}).catch(function(){})}catch(e){}
+  try{fetch('data/ytmap.json').then(function(r){return r.ok?r.json():null}).then(function(j){if(j){YTMAP=j;artCache={};softRender()}}).catch(function(){})}catch(e){}
 }
 /* Last.fm similar artists (similar.json, made by tools/similar_artists.py): {n:[names], s:{artistIdx:[[idx,match 0-100],...]}}.
    SIM maps a normalised artist name to {normalised name: 0..1}. Everything below does nothing until the file has loaded (or if it is missing). */
 var SIM={},SIMON=false;
 function simNorm(x){x=String(x||'');try{x=x.normalize('NFD').replace(/[̀-ͯ]/g,'')}catch(e){}return x.toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9 ]+/g,'').replace(/\s+/g,' ').trim().replace(/^the /,'')}
 function loadSimilar(){
-  try{fetch('similar.json').then(function(r){return r.ok?r.json():null}).then(function(j){
+  try{fetch('data/similar.json').then(function(r){return r.ok?r.json():null}).then(function(j){
     if(!j||!j.n||!j.s)return;
     var nn=j.n.map(simNorm),m={};
     Object.keys(j.s).forEach(function(k){var a=nn[+k];if(!a)return;var o=m[a]||(m[a]={});
@@ -548,7 +548,7 @@ function ytId(id){return String(id).length===11?String(id):(YTMAP[id]&&YTMAP[id]
 function loadSpot(){
   try{
     loadYtMap();loadSimilar();
-    fetch('spotify.json').then(function(r){return r.ok?r.json():null}).then(function(j){
+    fetch('data/spotify.json').then(function(r){return r.ok?r.json():null}).then(function(j){
       if(!j||!j.length)return;
       SPOT=j;SPX={};j.forEach(function(e){SPX[e.i]=e});
       artCache={};planCache={};spotTick();softRender();
@@ -571,7 +571,7 @@ function artUrl(id){
 }
 function loadArt(){
   try{
-    fetch('art.json').then(function(r){return r.ok?r.json():null}).then(function(j){
+    fetch('data/art.json').then(function(r){return r.ok?r.json():null}).then(function(j){
       if(!j||typeof j!=='object')return;
       ARTJ=j;ARTURL={};artCache={};planCache={};softRender();
     }).catch(function(){});
@@ -1700,13 +1700,31 @@ function qlinkHtml(){
     +'<a class="btn primary" href="'+esc(q.url)+'" target="_blank" rel="noopener">'+(q.yt?'Open in YouTube':'Open in YouTube Music')+'</a></div>';
 }
 /* ---------- listen: pick a mood, get a few playlists, play one shuffled in YouTube ---------- */
-var LISTEN_MIN=20;
+var LISTEN_MIN=20,LISTEN_COOLDOWN=15;
 function listenDecks(mood){
   return S.decks.filter(function(d){return (mood==='any'||d.mood===mood)&&ytSplit(d).ok.length>=LISTEN_MIN});
 }
 function shuffleArr(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a}
+/* Playlist cooldown: a playlist you played from the Listen tab sits out the next LISTEN_COOLDOWN "Any mood" rolls.
+   A roll is one Any mood offer (tapping the tile or "Show other choices"). S.lroll counts rolls, S.lcool maps deck id to the roll it was played at.
+   If fewer than three playlists are left, the ones played longest ago come back early so there is always something to pick. */
+function lcool(){if(!S.lcool)S.lcool={};if(!S.lroll)S.lroll=0;return S.lcool}
+function listenResting(r){var c=lcool();return S.decks.filter(function(d){return c[d.id]!=null&&r-c[d.id]<=LISTEN_COOLDOWN})}
+function listenPool(mood,r){
+  var pool=listenDecks(mood);
+  if(mood!=='any')return pool;
+  var c=lcool(),rest=listenResting(r).map(function(d){return d.id});
+  var ok=pool.filter(function(d){return rest.indexOf(d.id)<0});
+  if(ok.length<3){
+    var back=pool.filter(function(d){return rest.indexOf(d.id)>=0}).sort(function(a,b){return c[a.id]-c[b.id]});
+    ok=ok.concat(back.slice(0,3-ok.length));
+  }
+  return ok;
+}
 function listenPick(){
-  var pool=listenDecks(ST.lmood),seen=ST.lseen||[];
+  var r=S.lroll||0;
+  if(ST.lmood==='any'){lcool();r=++S.lroll;Object.keys(S.lcool).forEach(function(k){if(r-S.lcool[k]>LISTEN_COOLDOWN||!S.decks.some(function(d){return d.id===k}))delete S.lcool[k]});save()}
+  var pool=listenPool(ST.lmood,r),seen=ST.lseen||[];
   var fresh=pool.filter(function(d){return seen.indexOf(d.id)<0}),rest=pool.filter(function(d){return seen.indexOf(d.id)>=0});
   var pick;
   if(ST.lmood==='any'){
@@ -1739,7 +1757,8 @@ function viewListen(){
     var ds=(ST.lpick||[]).map(function(id){return S.decks.find(function(d){return d.id===id})}).filter(Boolean);
     if(!ds.length)out+='<p class="empty">No playlists with this mood have '+LISTEN_MIN+' playable songs yet.</p>';
     else out+='<div class="lpicks">'+ds.map(listenCard).join('')+'</div>'
-      +(listenDecks(ST.lmood).length>ds.length?'<button class="btn" style="width:100%;margin-top:12px" data-act="l-more">Show other choices</button>':'');
+      +(listenPool(ST.lmood,S.lroll||0).length>ds.length?'<button class="btn" style="width:100%;margin-top:12px" data-act="l-more">Show other choices</button>':'')
+      +(ST.lmood==='any'&&listenResting(S.lroll||0).length?'<p class="lhint">'+listenResting(S.lroll||0).length+(listenResting(S.lroll||0).length===1?' playlist you played is':' playlists you played are')+' resting for up to '+LISTEN_COOLDOWN+' rolls.</p>':'');
   }
   return out+roadSection();
 }
@@ -2630,7 +2649,7 @@ document.addEventListener('click',function(e){
     case 'rm-off':{ST.rmood=null;var rc2=curCardId();if(rc2)fillRing(rc2,false);break}
     case 'l-more':listenPick();render();break;
     case 'l-opener':try{localStorage.setItem('crate-opener',openerMusic()?'yt':'music')}catch(e){}render();break;
-    case 'l-play':{d=S.decks.find(function(x){return x.id===id});if(d){var ids=shuffleArr(ytSplit(d).ok).slice(0,50);if(ids.length){if(qsOn())queuePlay(d,ids);else window.open(qUrl(ids),'_blank','noopener')}}break}
+    case 'l-play':{d=S.decks.find(function(x){return x.id===id});if(d){lcool();S.lcool[d.id]=S.lroll;save();var ids=shuffleArr(ytSplit(d).ok).slice(0,50);if(ids.length){if(qsOn())queuePlay(d,ids);else window.open(qUrl(ids),'_blank','noopener')}}break}
     case 'qs-connect':qsConnect();break;
     case 'qs-check':qsCheck();break;
     case 'qs-off':qsOff();break;
