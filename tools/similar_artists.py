@@ -84,10 +84,24 @@ def library():
         if rows:
             head = [h.strip().lower() for h in rows[0]]
             ai = head.index("artist") if "artist" in head else 2
+            si = head.index("song") if "song" in head else 1
             for r in rows[1:]:
                 if len(r) > ai:
-                    add(r[ai])
+                    add(sheet_artist(r[si] if len(r) > si else "", r[ai]))
     return lib
+
+
+def sheet_artist(song, artist):
+    """The real artist of a sheet row. YouTube Music channels end in ' - Topic'; music video channels
+    (VEVO and the like) carry 'Artist - Track (Official Video)' in the title, so the title wins there."""
+    raw = (artist or "").strip()
+    if re.search(r"-\s*Topic\s*$", raw, flags=re.I):
+        return re.sub(r"\s*-\s*Topic\s*$", "", raw, flags=re.I).strip()
+    a = re.sub(r"VEVO$", "", raw, flags=re.I).strip()
+    t = re.sub(r"\s*[\(\[][^\)\]]*(official|video|audio|lyric|hd|remaster|live|demo|visuali[sz]er)[^\)\]]*[\)\]]", "", song or "", flags=re.I)
+    t = re.sub(r"\s*\|\s*", " - ", t)
+    m = re.match(r"^(.+?)\s+[-\u2013\u2014]\s+(.+)$", t.strip())
+    return m.group(1).strip() if m else a
 
 
 def dz(path, params=None):
