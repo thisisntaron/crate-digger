@@ -2124,15 +2124,22 @@ function gotoNext(auto){
   if(ST.auto)pvStart(n);
 }
 function advanceIfQueue(){if(ST.radial&&ST.radial.q){gotoNext(true);return true}return false}
-/* Recycle: the song rests out of the draw until RECYCLE_COOLDOWN more packs have been opened, then comes back in a "returning" pack
-   (grouped with other songs recycled at the same time) that is offered before ordinary packs. If no packs are left, resting songs come back early. */
-var RECYCLE_COOLDOWN=50;
-function heldList(){if(!S.hold)S.hold=[];return S.hold}
+/* Recycle: each recycled song rests out of the draw for its own random number of packs, between RECYCLE_MIN and RECYCLE_MAX (so a batch recycled
+   together does not come back together). When its time is up it joins a "returning" pack, which is offered before ordinary packs.
+   If no packs are left, resting songs come back early. Entries made before this was random (no r flag) get a random time once, on first load. */
+var RECYCLE_MIN=30,RECYCLE_MAX=80;
+function recycleDue(){return (S.opened||0)+RECYCLE_MIN+Math.floor(Math.random()*(RECYCLE_MAX-RECYCLE_MIN+1))}
+function heldList(){
+  if(!S.hold)S.hold=[];
+  var fix=false;S.hold.forEach(function(x){if(!x.r){x.due=recycleDue();x.r=1;fix=true}});
+  if(fix)save();
+  return S.hold;
+}
 function recycle(id){
   delete S.owned[id];
   S.decks.forEach(function(d){var k=d.ids.indexOf(id);if(k>=0)d.ids.splice(k,1)});
   var h=heldList().filter(function(x){return x.id!==id});
-  h.push({id:id,due:(S.opened||0)+RECYCLE_COOLDOWN});S.hold=h;
+  h.push({id:id,due:recycleDue(),r:1});S.hold=h;
   save();
 }
 function releaseHeld(force){
@@ -2281,7 +2288,7 @@ function renderOverlay0(){
   var unsorted=kept.filter(function(c){return deckCount(c.id)===0}).length;
   var left=S.packs.length;
   var note=[];
-  if(rec)note.push(rec+(rec===1?' song':' songs')+' recycled. '+(rec===1?'It comes':'They come')+' back after '+RECYCLE_COOLDOWN+' more packs.');
+  if(rec)note.push(rec+(rec===1?' song':' songs')+' recycled. '+(rec===1?'It comes':'They come')+' back in '+RECYCLE_MIN+' to '+RECYCLE_MAX+' packs.');
   if(jk)note.push(jk+' moved to Junk.');
   if(unsorted)note.push(unsorted+' still in no deck. Find them under Unsorted in Cards.');
   el.innerHTML='<div class="ov"><div class="ov-top"><span class="mono">Pack opened</span><span></span></div>'
@@ -2499,7 +2506,7 @@ document.addEventListener('click',function(e){
       for(var ri=ro.i;ri<ro.cards.length;ri++){var rc=ro.cards[ri];if(rc.fate||deckCount(rc.id)>0)continue;recycle(rc.id);rc.fate='recycled';rn++}
       for(var rj=ro.i;rj<ro.cards.length;rj++)if(!ro.cards[rj].fate)ro.cards[rj].fate='kept';
       ro.phase='summary';
-      if(rn)toast(rn+(rn===1?' song':' songs')+' recycled. '+(rn===1?'It comes':'They come')+' back after '+RECYCLE_COOLDOWN+' more packs.');
+      if(rn)toast(rn+(rn===1?' song':' songs')+' recycled. '+(rn===1?'It comes':'They come')+' back in '+RECYCLE_MIN+' to '+RECYCLE_MAX+' packs.');
       renderOverlay();render();break}
     case 'skip':sndStop();if(ST.open){ST.open.phase='summary';renderOverlay()}break;
     case 'again':
@@ -2557,7 +2564,7 @@ document.addEventListener('click',function(e){
     case 'junk-delete':if(S.junk&&S.junk[sid]){delete S.junk[sid];save();renderSheet();render();toast('Deleted for good')}break;
     case 'ring-recycle':
       cid=curCardId();
-      if(cid!==null){recycle(cid);toast('Recycled. It comes back after '+RECYCLE_COOLDOWN+' more packs.');finishCard('recycled')}
+      if(cid!==null){recycle(cid);toast('Recycled. It comes back in '+RECYCLE_MIN+' to '+RECYCLE_MAX+' packs.');finishCard('recycled')}
       break;
     case 'gfilter':ST.gf=t.dataset.g;render();break;
     case 'new-deck':
