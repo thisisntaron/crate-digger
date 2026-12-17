@@ -103,6 +103,8 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .splitbox .btn{width:100%}
 #ytbox{position:fixed;z-index:60;left:-400px;top:0;width:200px;height:113px;border-radius:10px;overflow:hidden;background:#000}
 #ytbox iframe{width:100%;height:100%;display:block;border:0}
+.seekrow{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.btn.sm{min-height:36px;padding:6px 11px;font-size:13px}
 .ytrow{flex:0 0 100%;display:flex;justify-content:center}
 .ytslot{width:128px;max-width:100%;aspect-ratio:16/9;border-radius:10px;background:var(--surface)}
 /* the video row needs room, so the ring gets a little smaller while it is showing */
@@ -233,6 +235,9 @@ input.deckname{font:800 28px/1.1 var(--font-display);letter-spacing:-.015em;back
   .ov:has(#radial) .cpv .ol{display:none}
   .ov:has(#radial) .cpv .os{display:inline}
   .ov:has(#radial) .cpv .eq{display:none}
+  .ov:has(#radial) .cpv .seekrow{flex:0 0 100%;flex-wrap:nowrap;gap:4px}
+  .ov:has(#radial) .cpv .btn.sm{min-height:28px;padding:3px 8px;font-size:12px}
+  body:has(.seekrow) .ov:has(#radial) .cpv #pvnote{display:none}
   body:has(.ytslot) .ov:has(#radial) .cpv #pvnote{display:none}
   .ov:has(#radial) .cpv .ytrow{justify-content:flex-start}
   .ov:has(#radial) .cpv .ytslot{width:104px}
@@ -269,6 +274,7 @@ input.deckname{font:800 28px/1.1 var(--font-display);letter-spacing:-.015em;back
   .ov:has(#radial) .card .cg b{font-size:12px;padding:4px 10px}
   .ov:has(#radial) .card .cpv{padding:0 10px 0 0}
   .ov:has(#radial) .cpv .btn{min-height:42px;padding:8px 14px;font-size:15px}
+  .ov:has(#radial) .cpv .btn.sm{min-height:36px;padding:6px 12px;font-size:14px}
   .ov:has(#radial) .cpv .ytslot{width:176px}
   .ov:has(#radial) .cpv #pvnote{font-size:12.5px}
   .ov:has(#radial) .dock .btn.primary,.ov:has(#radial) .dock .btn[data-act=next-song]{min-height:50px;font-size:17px}
@@ -432,7 +438,7 @@ input.deckname{font:800 28px/1.1 var(--font-display);letter-spacing:-.015em;back
 'use strict';
 
 var KEY='crate-digger-v3';
-var AUTOKEY='crate-digger-auto';
+var AUTOKEY='crate-digger-auto',LONGKEY='crate-longclip';
 var NO='................';
 
 /* Genre drives everything: frame color (h), sleeve art style (m) and the synth preview. */
@@ -497,7 +503,7 @@ function load(){
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(typeof cloudDirty==='function')cloudDirty()}
 var S=load()||fresh();
 SONGS=S.songs;
-var ST={tab:'packs',deckId:null,roadId:null,confirmRoadDel:false,q:'',sort:'new',gf:'all',open:null,radial:null,sheet:null,addq:'',confirmDel:false,confirmReset:false,auto:true};
+var ST={tab:'packs',deckId:null,roadId:null,confirmRoadDel:false,q:'',sort:'new',gf:'all',open:null,radial:null,sheet:null,addq:'',confirmDel:false,confirmReset:false,auto:true,full:false};
 var SYNC={state:'connecting',msg:'',at:0,total:0,busy:false};
 var rowsCache=null;
 /* Spotify songs: spotify.json holds them all. Songs flagged d have been looked up (genre, art, clip) and become packs; the rest wait. */
@@ -577,7 +583,7 @@ function loadArt(){
     }).catch(function(){});
   }catch(e){}
 }
-try{ST.auto=localStorage.getItem(AUTOKEY)!=='0'}catch(e){}
+try{ST.auto=localStorage.getItem(AUTOKEY)!=='0';ST.full=localStorage.getItem(LONGKEY)==='1'}catch(e){}
 
 function curDeck(){return S.decks.find(function(d){return d.id===ST.deckId})}
 function deckCount(id){return S.decks.filter(function(d){return d.ids.indexOf(id)>=0}).length}
@@ -799,7 +805,7 @@ function sndStart(id){
 }
 
 /* ---------- real song snippets: YouTube's own player, about 22 seconds from inside the song ---------- */
-var YTP={player:null,ready:false,id:null,playing:false,dur:{},failed:{},mode:''};
+var YTP={player:null,ready:false,id:null,playing:false,dur:{},failed:{},mode:'',full:false,rand:false};
 var CLIP={a:null,id:null,playing:false,tok:0};
 /* One shared audio element, unlocked by the first touch. iPhones only let a page start sound
    from a tap, so reusing an element that a tap has already unlocked lets the next card's clip start by itself. */
@@ -835,7 +841,7 @@ function clipPlay(id){
 }
 function isPlaying(){return YTP.playing||snd.playing||CLIP.playing}
 function sndStop(){synthStop();ytStop();clipStop()}
-function pvNote(){if(CLIP.id)return '30 second clip from the real song';return (YTP.ready&&YTP.mode!=='synth')?'Snippet from the real song':'Synth preview, not the real song'}
+function pvNote(){if(CLIP.id)return '30 second clip from the real song';if(YTP.full&&YTP.mode==='yt'&&YTP.id!==null)return 'Full song, skip with the buttons';return (YTP.ready&&YTP.mode!=='synth')?'Snippet from the real song':'Synth preview, not the real song'}
 function setNote(){var n=$('#pvnote');if(n)n.textContent=pvNote()}
 function initYT(){
   if(window.YT&&window.YT.Player){mkYT();return}
@@ -856,12 +862,43 @@ function ytPlay(id){
   var vid=ytVid(id);
   if(!vid||!YTP.ready||YTP.failed[id])return false;
   var st=snippetStart(id);
-  YTP.id=id;YTP.mode='yt';
+  YTP.id=id;YTP.mode='yt';YTP.full=false;
   try{YTP.player.loadVideoById({videoId:vid,startSeconds:st,endSeconds:st+22})}catch(e){YTP.id=null;return false}
   return true;
 }
+/* Longer preview: the real song from YouTube's own player, from a random point, with no end time, so it can be skipped around. */
+function ytCanFull(id){return id!==null&&id!==undefined&&YTP.ready&&!!ytVid(id)&&!YTP.failed[id]}
+function ytRandAt(id,lo,hi){var d=YTP.dur[id];return d?Math.max(0,Math.round(d*(lo+Math.random()*(hi-lo)))):45}
+function ytFullPlay(id,at){
+  var vid=ytVid(id);
+  if(!vid||!YTP.ready||YTP.failed[id])return false;
+  var d=YTP.dur[id],none=(at===null||at===undefined),st=none?ytRandAt(id,.2,.65):Math.max(0,d?Math.min(at,d-8):at);
+  sndStop();
+  YTP.id=id;YTP.mode='yt';YTP.full=true;YTP.rand=none&&!d;
+  try{YTP.player.loadVideoById({videoId:vid,startSeconds:st})}catch(e){YTP.id=null;YTP.full=false;return false}
+  return true;
+}
+/* delta seconds from where it is now; null means jump to a random spot */
+function ytSeek(delta){
+  var id=curCardId();if(!ytCanFull(id))return;
+  var d=YTP.dur[id]||0;
+  if(delta===null){
+    if(YTP.id===id&&YTP.full&&d){try{YTP.player.seekTo(ytRandAt(id,.08,.85),true);YTP.player.playVideo()}catch(e){}}
+    else ytFullPlay(id,null);
+  }else{
+    var t=null;
+    if(YTP.id===id&&YTP.mode==='yt'){try{t=YTP.player.getCurrentTime()}catch(e){}}
+    if(t===null||isNaN(t)){ytFullPlay(id,null)}
+    else{
+      var n=Math.max(0,t+delta);if(d)n=Math.min(n,d-8);
+      if(YTP.full){try{YTP.player.seekTo(n,true);YTP.player.playVideo()}catch(e){}}
+      else ytFullPlay(id,n);
+    }
+  }
+  setNote();updatePlayUi();
+}
 function ytStop(){
-  YTP.playing=false;YTP.id=null;
+  YTP.playing=false;YTP.id=null;YTP.full=false;YTP.rand=false;
   try{if(YTP.player&&YTP.ready)YTP.player.stopVideo()}catch(e){}
   updatePlayUi();
 }
@@ -874,7 +911,8 @@ function ytState(ev){
       var d=0;try{d=YTP.player.getDuration()}catch(e){}
       if(d>0){
         YTP.dur[id]=d;
-        if(d<75){var s2=Math.round(d*.3);try{YTP.player.loadVideoById({videoId:ytVid(id),startSeconds:s2,endSeconds:s2+22})}catch(e){}}
+        if(YTP.full){if(YTP.rand){YTP.rand=false;try{YTP.player.seekTo(ytRandAt(id,.2,.65),true)}catch(e){}}}
+        else if(d<75){var s2=Math.round(d*.3);try{YTP.player.loadVideoById({videoId:ytVid(id),startSeconds:s2,endSeconds:s2+22})}catch(e){}}
       }
     }
   }else if(st===2||st===0){YTP.playing=false}
@@ -890,6 +928,7 @@ function ytError(){
 }
 function pvStart(id){
   sndStop();
+  if(ST.full&&ytFullPlay(id,null)){setNote();updatePlayUi();return}
   if(clipPlay(id)){updatePlayUi();setNote();return}
   if(ytPlay(id)){setNote();updatePlayUi();return}
   YTP.mode='synth';sndStart(id);setNote();
@@ -2051,16 +2090,22 @@ function recHead(){
     +(on?'<button class="rmoff" data-act="rm-off" aria-label="Turn mood off">×</button>':'')+'</span>'
     +'<input type="range" class="rmood'+(on?' on':'')+'" id="rmood" min="0" max="8" step="0.1" value="'+v+'" aria-label="Mood for recommendations"></div>';
 }
+/* genre counts for a deck, as JSON so the search can say "Indie rock (12)" */
+function deckGenres(d){
+  var c={};d.ids.forEach(function(x){var g=SONGS[x]&&SONGS[x].g;if(g)c[g]=(c[g]||0)+1});
+  var a=Object.keys(c).map(function(g){return [g,c[g]]}).sort(function(p,q){return q[1]-p[1]});
+  return a.length?JSON.stringify(a):'';
+}
 function ringHtml(id){
   var items=[];
-  S.decks.filter(deckOpen).forEach(function(d){items.push({k:'deck',id:d.id,r:moodRank(d),m:moodOf(d),s:((d.name||'')+' '+(moodOf(d)?moodOf(d).n:'')+' '+d.ids.map(function(x){return SONGS[x]?SONGS[x].a:''}).join(' ')).toLowerCase(),label:d.name||'Untitled deck',on:d.ids.indexOf(id)>=0,n:d.ids.length,last:d.ids.slice(-2).reverse().map(function(x){return SONGS[x]?SONGS[x].t:''}).filter(Boolean),ti:d.ids.map(function(x){return SONGS[x]?SONGS[x].t:''}).filter(Boolean).join('\u001f')})});
+  S.decks.filter(deckOpen).forEach(function(d){items.push({k:'deck',id:d.id,r:moodRank(d),m:moodOf(d),s:((d.name||'')+' '+(moodOf(d)?moodOf(d).n:'')+' '+d.ids.map(function(x){return SONGS[x]?SONGS[x].a:''}).join(' ')).toLowerCase(),label:d.name||'Untitled deck',on:d.ids.indexOf(id)>=0,n:d.ids.length,last:d.ids.slice(-2).reverse().map(function(x){return SONGS[x]?SONGS[x].t:''}).filter(Boolean),ti:d.ids.map(function(x){return SONGS[x]?SONGS[x].t:''}).filter(Boolean).join('\u001f'),ge:deckGenres(d)})});
   var sl=(typeof ST.rmood==='number')?ST.rmood:null;
   /* slider on: the chosen mood's decks come first (right after Recommended), then the nearest moods, untagged last */
   function dist(it){return sl===null?0:(it.m?Math.abs(it.r-sl):99)}
   items=items.map(function(it,i){it.i=i;return it}).sort(function(p,q){return dist(p)-dist(q)||p.r-q.r||p.i-q.i});
   var recs=recDecks(id);
   function tile(it,k,cls){
-    return '<button class="rit '+it.k+(it.on?' on':'')+(it.m?' mood':'')+(cls||'')+'" data-s="'+esc(it.s)+'"'+(it.ti?' data-ti="'+esc(it.ti)+'"':'')+' data-act="ring-'+it.k+'"'+(it.k==='deck'?' data-id="'+it.id+'" aria-pressed="'+(it.on?'true':'false')+'"':'')
+    return '<button class="rit '+it.k+(it.on?' on':'')+(it.m?' mood':'')+(cls||'')+'" data-s="'+esc(it.s)+'"'+(it.ti?' data-ti="'+esc(it.ti)+'"':'')+(it.ge?' data-ge="'+esc(it.ge)+'"':'')+' data-act="ring-'+it.k+'"'+(it.k==='deck'?' data-id="'+it.id+'" aria-pressed="'+(it.on?'true':'false')+'"':'')
       +' style="--k:'+k+(it.m?';--mh:'+it.m.h:'')+'"><span class="rl">'+esc(it.label)+'</span>'+(it.k==='deck'?'<span class="rc">'+it.n+'/'+DECK_MAX+(it.m?' · '+it.m.n:'')+'</span>':'')+(it.k==='deck'&&it.last&&it.last.length?'<span class="rs">'+it.last.map(function(t){return '<i>'+esc(t)+'</i>'}).join('')+'</span>':'')+'</button>';
   }
   var html='';
@@ -2079,11 +2124,15 @@ function filterRing(){
     if(old)old.remove();
     /* no playlist or artist hit: look at song titles and say which songs matched */
     if(q&&!m&&t.dataset.ti){songs=t.dataset.ti.split('\u001f').filter(function(x){return x.toLowerCase().indexOf(q)>=0});if(songs.length)m=true}
+    /* still nothing: genres of the songs in the deck ("indie", "hip hop", ...) */
+    var gs=[];
+    if(q&&!m&&t.dataset.ge){try{gs=JSON.parse(t.dataset.ge).filter(function(x){return x[0].toLowerCase().indexOf(q)>=0})}catch(e){gs=[]}if(gs.length)m=true}
     if(songs.length){var sp=document.createElement('span');sp.className='rm';sp.textContent='♪ '+songs[0]+(songs.length>1?' +'+(songs.length-1)+' more':'');t.appendChild(sp)}
+    else if(gs.length){var sg=document.createElement('span');sg.className='rm';sg.textContent=gs.slice(0,2).map(function(x){return x[0]+' ('+x[1]+')'}).join(', ');t.appendChild(sg)}
     t.hidden=!m;if(m&&!t.closest('.recwrap'))hit++});
   var rw=ring.querySelector('.recwrap');if(rw)rw.hidden=!!q;
   var nm=ring.querySelector('.rnone');
-  if(q&&!hit){if(!nm){nm=document.createElement('p');nm.className='rnone empty';nm.textContent='No playlist, artist or song matches.';ring.appendChild(nm)}}
+  if(q&&!hit){if(!nm){nm=document.createElement('p');nm.className='rnone empty';nm.textContent='No playlist, artist, song or genre matches.';ring.appendChild(nm)}}
   else if(nm)nm.remove();
 }
 function fillRing(id,still){
@@ -2092,11 +2141,18 @@ function fillRing(id,still){
   ring.innerHTML=ringHtml(id);
   filterRing();
 }
+function fullChip(){return '<button class="chip'+(ST.full?' on':'')+'" id="fullchip" data-act="full-toggle">Full song '+(ST.full?'on':'off')+'</button>'}
 function autoChip(){return '<button class="chip'+(ST.auto?' on':'')+'" id="autochip" data-act="auto-toggle">Auto preview '+(ST.auto?'on':'off')+'</button>'}
+function seekHtml(id){
+  if(!ytCanFull(id))return '';
+  return '<span class="seekrow"><button class="btn sm" data-act="seek" data-d="-15" aria-label="Back 15 seconds">-15s</button><button class="btn sm" data-act="seek" data-d="30" aria-label="Forward 30 seconds">+30s</button><button class="btn sm" data-act="seek" data-d="jump" aria-label="Jump to a random spot in the song">Jump</button>'
+    +(ST.radial?'':fullChip())+'</span>';
+}
 function pvHtml(id){
   var real=(id&&String(id).length===11)?'<a class="btn" data-act="listen" href="https://music.youtube.com/watch?v='+encodeURIComponent(id)+'" target="_blank" rel="noopener"><span class="ol">Open in YouTube Music</span><span class="os">YT Music ↗</span></a>':'';
   if(isSpot(id))real='<a class="btn" data-act="listen" href="https://open.spotify.com/track/'+encodeURIComponent(id)+'" target="_blank" rel="noopener"><span class="ol">Open in Spotify</span><span class="os">Spotify ↗</span></a>';
   return (YTP.ready&&!clipUrl(id)&&!isSpot(id)?'<div class="ytrow"><div class="ytslot" id="ytslot"></div></div>':'')+'<button class="btn" id="playbtn" data-act="toggle-play">'+(isPlaying()?'❚❚ Pause':'▶︎ Play')+'</button>'
+    +seekHtml(id)
     +'<span class="eq'+(isPlaying()?' on':'')+'" id="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>'+real
     +'<span class="mono" id="pvnote">'+pvNote()+'</span>';
 }
@@ -2257,8 +2313,8 @@ function renderOverlay0(){
   if(ST.radial){
     var id=ST.radial.id;
     var rq=ST.radial.q,pos=rq?rq.indexOf(id)+1:0;
-    el.innerHTML='<div class="ov"><div class="ov-top"><button class="btn ghost" data-act="close-radial">Close</button>'+(rq&&pos?'<span class="mono">Card '+pos+' of '+rq.length+'</span>':'')+autoChip()+'</div>'
-      +'<div class="stage"><div class="radial" id="radial"><div class="rwrap"><input id="rsearch" class="rsearch" type="search" placeholder="Search playlists, artists or songs" value="'+esc(ST.rq||'')+'" autocomplete="off" aria-label="Search playlists, artists or songs"><div class="ring" id="ring"></div></div><div class="cwrap"><div class="cin">'+card(id,0,'<div class="pv" id="pv">'+pvHtml(id)+'</div>')+'</div></div></div></div>'
+    el.innerHTML='<div class="ov"><div class="ov-top"><button class="btn ghost" data-act="close-radial">Close</button>'+(rq&&pos?'<span class="mono">Card '+pos+' of '+rq.length+'</span>':'')+'<span class="tr">'+fullChip()+autoChip()+'</span></div>'
+      +'<div class="stage"><div class="radial" id="radial"><div class="rwrap"><input id="rsearch" class="rsearch" type="search" placeholder="Search playlists, artists, songs or genres" value="'+esc(ST.rq||'')+'" autocomplete="off" aria-label="Search playlists, artists or songs"><div class="ring" id="ring"></div></div><div class="cwrap"><div class="cin">'+card(id,0,'<div class="pv" id="pv">'+pvHtml(id)+'</div>')+'</div></div></div></div>'
       +'<div class="dock">'
       +(ST.radial.q?(nextInQueue()===null?'<button class="btn" data-act="next-song" disabled>Last card reached</button>':'<button class="btn primary" data-act="next-song">Next song</button>'):'')+sortRowHtml()+'</div></div>';
     fillRing(id,false);
@@ -2274,7 +2330,7 @@ function renderOverlay0(){
     var c=o.cards[o.i],last=o.i===o.cards.length-1;
     var dots=o.cards.map(function(_,k){return '<i class="'+(k<=o.i?'on':'')+'"></i>'}).join('');
     el.innerHTML='<div class="ov"><div class="ov-top"><span class="mono">Card '+(o.i+1)+' of '+o.cards.length+'</span><span class="tr">'+autoChip()+'<button class="btn ghost" data-act="recycle-rest">'+(o.confirmRec?'Sure? Tap again':'Recycle rest')+'</button><button class="btn ghost" data-act="skip">Skip rest</button></span></div>'
-      +'<div class="stage"><div class="radial" id="radial"><div class="rwrap"><input id="rsearch" class="rsearch" type="search" placeholder="Search playlists, artists or songs" value="'+esc(ST.rq||'')+'" autocomplete="off" aria-label="Search playlists, artists or songs"><div class="ring" id="ring"></div></div>'
+      +'<div class="stage"><div class="radial" id="radial"><div class="rwrap"><input id="rsearch" class="rsearch" type="search" placeholder="Search playlists, artists, songs or genres" value="'+esc(ST.rq||'')+'" autocomplete="off" aria-label="Search playlists, artists or songs"><div class="ring" id="ring"></div></div>'
       +'<div class="cwrap"><div class="cin">'+card(c.id,0,'<div class="pv" id="pv">'+pvHtml(c.id)+'</div>')+'</div></div></div></div>'
       +'<div class="dock">'
       +'<button class="btn primary" id="nextbtn" data-act="next">'+(last?'Finish':'Next card')+'</button>'+sortRowHtml()+'</div>'
@@ -2523,6 +2579,15 @@ document.addEventListener('click',function(e){
     case 'close-radial':sndStop();ST.rq='';ST.rmood=null;ST.radial=null;renderOverlay();render();break;
     case 'auto-toggle':toggleAuto();break;
     case 'listen':sndStop();break;
+    case 'seek':
+      ytSeek(t.dataset.d==='jump'?null:parseInt(t.dataset.d,10));
+      break;
+    case 'full-toggle':
+      ST.full=!ST.full;
+      try{localStorage.setItem(LONGKEY,ST.full?'1':'0')}catch(e){}
+      var fc=$('#fullchip');if(fc){fc.classList.toggle('on',ST.full);fc.textContent='Full song '+(ST.full?'on':'off')}
+      toast(ST.full?'Previews now play the full song from a random spot (needs a tap on iPhone).':'Previews use the 30 second clips again.');
+      break;
     case 'toggle-play':
       cid=curCardId();
       if(isPlaying())sndStop();else if(cid!==null)pvStart(cid);

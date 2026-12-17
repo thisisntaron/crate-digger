@@ -126,13 +126,14 @@ S = {
 }
 ```
 
-Other keys: `crate-digger-auto` (auto advance), `crate-digger-lastbackup`, `crate-digger-cloud` and `crate-digger-cloudmeta` (cloud sync config and revision), `crate-dsort` (deck sort choice), `crate-opener` ('music' or default YouTube for queue links).
+Other keys: `crate-digger-auto` (auto advance), `crate-digger-lastbackup`, `crate-digger-cloud` and `crate-digger-cloudmeta` (cloud sync config and revision), `crate-dsort` (deck sort choice), `crate-opener` ('music' or default YouTube for queue links), `crate-longclip` ('1' when Full song previews are on).
 
 Rules enforced by the code: a song is in at most one deck (`leaveOtherDecks`); `d.ex` marks an exported (archived) deck; moods only survive when `moodv===2`.
 
 ### 4.2 Tabs and features
 
 * **Packs**: unopened packs. Opening shows cards face up one at a time, then a sort screen.
+* **Previews**: Apple's 30 second clip is the default (also used by hold-to-preview). Buttons under the card (`-15s`, `+30s`, `Jump`) switch to the real song in YouTube's player (hidden, no end time, random start between 20% and 65% of the song) and skip around in it; they need a YouTube id (every sheet song, and Spotify songs with a `ytmap` entry). The `Full song` chip makes every preview start that way instead of the 30 second clip. On iPhone the next card's preview may need a tap in that mode, since only a shared audio element is unlocked for automatic starts.
 * **Sort screen / radial menu**: per card, choose a deck, "+ New deck", Junk, or Recycle (each song rests for its own random 30 to 80 packs (`RECYCLE_MIN`, `RECYCLE_MAX`), so songs recycled together do not return together, then comes back in a "returning" pack that is offered before ordinary packs; if no packs are left, resting songs return early). A bottom row has `+ New deck`, `Junk`, `Recycle`. "Next song" and an auto advance toggle step through unsorted cards. While opening a pack the top bar has "Recycle rest" (asks for a second tap) which recycles the current and remaining cards that are not in a deck yet, and "Skip rest" which keeps them as unsorted cards.
 * **Cards**: the collection grid. Filters: All, Unsorted, and per genre. Sort: Newest, Genre, Title A to Z, Artist A to Z. Search.
 * **Decks**: list with search and a **sort menu** (Ready first, Most songs, Fewest songs, Name A to Z, Name Z to A, Mood low to high, Mood high to low, Newest, Oldest; stored in `crate-dsort`). Buttons: New deck, Tag moods, Fuse similar decks. Deck page: rename, add songs, remove, move, mood picker, Split by artist (30+ songs), export, archive.
@@ -338,6 +339,7 @@ These are Aaron's standing preferences for how the work is done:
 * Last.fm similar artists (`similar.json`) feed recommendations, Add songs and Fuse.
 * Genre guesses for 67 formerly Other or ungenred Spotify songs were applied 2026-12-09 from similar-artist votes (neighbors in `similar.json`, at least 50% agreement); 244 songs remain Other.
 * Recycled songs rest for a random 30 to 80 packs each before returning (`S.hold` entries `{id,due,r}`, `S.opened`); "Recycle rest" button while opening a pack.
+* Full song previews (YouTube player from a random spot, `-15s`/`+30s`/`Jump`) and genre search in the sort screen (a deck matches when its songs have that genre, and the tile says e.g. `Indie rock (12)`).
 * Listen playlist cooldown: a played playlist skips the next 15 Any mood rolls (`S.lroll`, `S.lcool`).
 * Repo tidy 2026-12-10: data files moved to `data/`, icons to `icons/`, Apps Script to `cloud/`; removed the unused `previews.json` (merged into `data/art.json`) and the finished one-off tools `genre_retag.py` and `lastfm_check.py`.
 * Add songs list is ordered by closeness to the open deck: same artist, similar bands (artists already placed in the same other decks as this deck's artists), same genre, everything else (`addRelevance`). Search keeps the same order without headers.
