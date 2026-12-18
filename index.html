@@ -2790,6 +2790,11 @@ document.addEventListener('visibilitychange',function(){
    Add &auto=1 to go straight to YouTube Music instead of showing the Open button (iPhone may open the web player that way, so it is opt in). */
 function deepLink(){
   var q;try{q=new URLSearchParams(location.search)}catch(e){return null}
+  var tb=q.get('tab');
+  if(tb==='listen'&&q.get('listen')===null){
+    try{q.delete('tab');var q0=q.toString();history.replaceState(null,'',location.pathname+(q0?'?'+q0:'')+location.hash)}catch(e){}
+    ST.tab='listen';ST.roadId=null;return null;
+  }
   var m=q.get('listen');if(m===null)return null;
   var auto=q.get('auto')==='1';
   try{q.delete('listen');q.delete('auto');var qs=q.toString();history.replaceState(null,'',location.pathname+(qs?'?'+qs:'')+location.hash)}catch(e){}
