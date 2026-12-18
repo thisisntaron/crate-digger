@@ -1735,9 +1735,11 @@ function queuePlay(d,ids,opt){
       QS.busy=0;ST.qlink={url:j.url,name:nm,n:j.count||ids.length};
       go(j.url);toast('Queue ready: '+nm+' ('+(j.count||ids.length)+' songs)');
       if(ST.tab==='listen'&&!ST.roadId)render();
+      if(opt.scroll)setTimeout(qlinkScroll,200);
     }else fail(j&&j.error==='auth'?'auth':j&&j.error==='token'?'token':'yt');
   },function(){fail('net')});
 }
+function qlinkScroll(){try{var b=document.querySelector('.lcard a.btn.primary');if(b&&b.scrollIntoView)b.scrollIntoView({block:'center',behavior:'smooth'})}catch(e){}}
 function qlinkHtml(){
   var q=ST.qlink;if(!q)return '';
   return '<div class="lcard" style="--mh:215;margin-top:12px"><div class="lc-top"><b>'+esc(q.name)+'</b></div><div class="lc-meta">'+q.n+' songs, shuffled'+(q.yt?' (regular YouTube)':'')+'</div>'
@@ -2796,7 +2798,7 @@ function deepLink(){
     ST.tab='listen';ST.roadId=null;return null;
   }
   var m=q.get('listen');if(m===null)return null;
-  var auto=q.get('auto')==='1';
+  var auto=false;   /* &auto=1 is ignored: a redirect lands in the browser's web player, only a tap opens the YouTube Music app */
   try{q.delete('listen');q.delete('auto');var qs=q.toString();history.replaceState(null,'',location.pathname+(qs?'?'+qs:'')+location.hash)}catch(e){}
   m=String(m||'any').toLowerCase();
   if(m!=='any'&&!MOODS.some(function(x){return x.k===m}))m='any';
@@ -2810,10 +2812,10 @@ function runDeepLink(dl){
   lcool();S.lcool[d.id]=S.lroll;save();
   ST.lpick=[d.id];ST.lseen=[d.id];render();
   var ids=shuffleArr(ytSplit(d).ok).slice(0,50);
-  if(qsOn())queuePlay(d,ids,{same:true,auto:dl.auto});
+  if(qsOn())queuePlay(d,ids,{same:true,auto:false,scroll:true});
   else{
     ST.qlink={url:qUrl(ids),name:d.name||'Untitled deck',n:ids.length,yt:true};render();
-    if(dl.auto)location.href=ST.qlink.url;
+    setTimeout(qlinkScroll,200);
   }
 }
 var DEEP=deepLink();

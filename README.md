@@ -142,7 +142,7 @@ Rules enforced by the code: a song is in at most one deck (`leaveOtherDecks`); `
 * **More**: library sync status, backup save and load, cloud sync setup, junk list, reset.
 
 ### 4.2b Home screen link (`?listen=`)
-`index.html?listen=any` (or `?listen=<mood key>`: sad, ponderous, dreamy, chill, angsty, dancy, upbeat, energetic, angry) picks one playlist the way the Listen tab does (same Any mood roll counter and 15 roll cooldown, so a widget and the Listen tab share one history) and builds its queue. It waits for the cloud copy and `ytmap.json` first (8 s at most). Add `&auto=1` to go straight into YouTube Music in the same tab; without it the Listen tab shows the playlist with an `Open in YouTube Music` button, which is the safer default on iPhone. `?tab=listen` just opens the Listen tab (used by the widget's Open Listen button). The parameters are removed from the address bar after reading. The queue server settings are per browser (`crate-queue` in localStorage), so the link has to open in the browser where the server was connected. Nothing secret goes in the link.
+`index.html?listen=any` (or `?listen=<mood key>`: sad, ponderous, dreamy, chill, angsty, dancy, upbeat, energetic, angry) picks one playlist the way the Listen tab does (same Any mood roll counter and 15 roll cooldown, so a widget and the Listen tab share one history) and builds its queue. It waits for the cloud copy and `ytmap.json` first (8 s at most). The Listen tab shows the playlist with an `Open in YouTube Music` button and scrolls to it; one tap opens the YouTube Music app. (`&auto=1` is accepted but ignored: a redirect from a link lands in the browser's web player, only a real tap hands the link to the app.) `?tab=listen` just opens the Listen tab (used by the widget's Open Listen button). The parameters are removed from the address bar after reading. The queue server settings are per browser (`crate-queue` in localStorage), so the link has to open in the browser where the server was connected. Nothing secret goes in the link.
 
 ### 4.3 Key constants
 
@@ -342,7 +342,7 @@ These are Aaron's standing preferences for how the work is done:
 * Last.fm similar artists (`similar.json`) feed recommendations, Add songs and Fuse.
 * Genre guesses for 67 formerly Other or ungenred Spotify songs were applied 2026-12-09 from similar-artist votes (neighbors in `similar.json`, at least 50% agreement); 244 songs remain Other.
 * Recycled songs rest for a random 30 to 80 packs each before returning (`S.hold` entries `{id,due,r}`, `S.opened`); "Recycle rest" button while opening a pack.
-* `?listen=any` / `?listen=<mood>` home screen link (for widgets and shortcuts), optional `&auto=1`.
+* `?listen=any` / `?listen=<mood>` home screen link (for widgets and shortcuts), one tap on the Open button then starts it.
 * Full song previews (YouTube player from a random spot, `-15s`/`+30s`/`Jump`) and genre search in the sort screen (a deck matches when its songs have that genre, and the tile says e.g. `Indie rock (12)`).
 * Listen playlist cooldown: a played playlist skips the next 15 Any mood rolls (`S.lroll`, `S.lcool`).
 * Repo tidy 2026-12-10: data files moved to `data/`, icons to `icons/`, Apps Script to `cloud/`; removed the unused `previews.json` (merged into `data/art.json`) and the finished one-off tools `genre_retag.py` and `lastfm_check.py`.
