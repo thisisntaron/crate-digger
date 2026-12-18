@@ -522,8 +522,9 @@ function spotTick(){
 }
 /* Exact YouTube Music video ids for Spotify songs (ytmap.json: {spotifyId:[videoId,score]}), made by tools/yt_match.py. */
 var YTMAP={};
+var YTMAPP=Promise.resolve();
 function loadYtMap(){
-  try{fetch('data/ytmap.json').then(function(r){return r.ok?r.json():null}).then(function(j){if(j){YTMAP=j;artCache={};softRender()}}).catch(function(){})}catch(e){}
+  try{YTMAPP=fetch('data/ytmap.json').then(function(r){return r.ok?r.json():null})  .then(function(j){if(j){YTMAP=j;artCache={};softRender()}}).catch(function(){})}catch(e){}
 }
 /* Last.fm similar artists (similar.json, made by tools/similar_artists.py): {n:[names], s:{artistIdx:[[idx,match 0-100],...]}}.
    SIM maps a normalised artist name to {normalised name: 0..1}. Everything below does nothing until the file has loaded (or if it is missing). */
@@ -1712,16 +1713,20 @@ function qsCheck(){
 }
 function qsOff(){try{localStorage.removeItem(QS_KEY);localStorage.setItem('crate-opener','yt')}catch(e){}toast('Queue server turned off');render()}
 /* Listen > Play shuffled with the server on. The blank tab is opened right away (inside the tap) so the browser allows it, then pointed at the queue. */
-function queuePlay(d,ids){
+function queuePlay(d,ids,opt){
+  /* opt.same: a home screen link started this, so there is no tap to open a tab with. Show the Open button, or with opt.auto go there directly. */
+  opt=opt||{};
   var cfg=qsCfg();if(!cfg||QS.busy)return;
-  var w=null;try{w=window.open('about:blank','_blank')}catch(e){}
+  var w=null;if(!opt.same){try{w=window.open('about:blank','_blank')}catch(e){}}
   QS.busy=d.id;if(ST.tab==='listen'&&!ST.roadId)render();
   var nm=d.name||'Untitled deck';
-  function go(u){if(w&&!w.closed){try{w.location.href=u;return true}catch(e){}}return false}
+  function go(u){
+    if(opt.same){if(opt.auto){try{location.href=u;return true}catch(e){}}return false}
+    if(w&&!w.closed){try{w.location.href=u;return true}catch(e){}}return false}
   function fail(code){
     QS.busy=0;var u=wwwQueueUrl(ids);
     ST.qlink={url:u,name:nm,n:ids.length,yt:true};
-    var opened=go(u);
+    var opened=opt.same?false:go(u);
     toast(qsMsg(code)+(opened?' Opened in YouTube instead.':' Tap Open below to use regular YouTube.'));
     if(ST.tab==='listen'&&!ST.roadId)render();
   }
@@ -1760,9 +1765,14 @@ function listenPool(mood,r){
   }
   return ok;
 }
-function listenPick(){
+/* One Any mood roll: counts it and forgets cooldowns that have run out. Returns the roll number. */
+function listenRoll(mood){
   var r=S.lroll||0;
-  if(ST.lmood==='any'){lcool();r=++S.lroll;Object.keys(S.lcool).forEach(function(k){if(r-S.lcool[k]>LISTEN_COOLDOWN||!S.decks.some(function(d){return d.id===k}))delete S.lcool[k]});save()}
+  if(mood==='any'){lcool();r=++S.lroll;Object.keys(S.lcool).forEach(function(k){if(r-S.lcool[k]>LISTEN_COOLDOWN||!S.decks.some(function(d){return d.id===k}))delete S.lcool[k]});save()}
+  return r;
+}
+function listenPick(){
+  var r=listenRoll(ST.lmood);
   var pool=listenPool(ST.lmood,r),seen=ST.lseen||[];
   var fresh=pool.filter(function(d){return seen.indexOf(d.id)<0}),rest=pool.filter(function(d){return seen.indexOf(d.id)>=0});
   var pick;
@@ -2776,12 +2786,40 @@ document.addEventListener('visibilitychange',function(){
   if(SYNC.state==='ok'&&Date.now()-SYNC.at>60000)fetchSheet(0);
 });
 
+/* Home screen link: ?listen=any (or a mood key) picks one playlist the way the Listen tab would (same cooldown) and builds its queue.
+   Add &auto=1 to go straight to YouTube Music instead of showing the Open button (iPhone may open the web player that way, so it is opt in). */
+function deepLink(){
+  var q;try{q=new URLSearchParams(location.search)}catch(e){return null}
+  var m=q.get('listen');if(m===null)return null;
+  var auto=q.get('auto')==='1';
+  try{q.delete('listen');q.delete('auto');var qs=q.toString();history.replaceState(null,'',location.pathname+(qs?'?'+qs:'')+location.hash)}catch(e){}
+  m=String(m||'any').toLowerCase();
+  if(m!=='any'&&!MOODS.some(function(x){return x.k===m}))m='any';
+  return {mood:m,auto:auto};
+}
+function runDeepLink(dl){
+  ST.tab='listen';ST.lmood=dl.mood;ST.roadId=null;
+  var r=listenRoll(dl.mood),pool=listenPool(dl.mood,r);
+  if(!pool.length){render();toast('No playlist ready for that mood yet (a playlist needs '+LISTEN_MIN+' songs that match YouTube).');return}
+  var d=pool[Math.floor(Math.random()*pool.length)];
+  lcool();S.lcool[d.id]=S.lroll;save();
+  ST.lpick=[d.id];ST.lseen=[d.id];render();
+  var ids=shuffleArr(ytSplit(d).ok).slice(0,50);
+  if(qsOn())queuePlay(d,ids,{same:true,auto:dl.auto});
+  else{
+    ST.qlink={url:qUrl(ids),name:d.name||'Untitled deck',n:ids.length,yt:true};render();
+    if(dl.auto)location.href=ST.qlink.url;
+  }
+}
+var DEEP=deepLink();
 render();
 loadArt();
 loadSpot();
 initYT();
 cloudLoad();
-if(CLOUD.cfg)cloudPull().then(startSync,startSync);else startSync();
+var CLOUDDONE=CLOUD.cfg?Promise.resolve(cloudPull()).then(startSync,startSync):(startSync(),Promise.resolve());
+/* wait for the cloud copy and the YouTube id table, but not forever */
+if(DEEP)Promise.race([Promise.all([CLOUDDONE,YTMAPP]),new Promise(function(ok){setTimeout(ok,8000)})]).then(function(){runDeepLink(DEEP)});
 })();
 </script>
 </body>
