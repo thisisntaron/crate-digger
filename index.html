@@ -434,6 +434,10 @@ input.deckname{font:800 28px/1.1 var(--font-display);letter-spacing:-.015em;back
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script>
+/* Widget links (?listen=...) go to the lean launcher page instead of loading the whole app. */
+try{if(/[?&]listen=/.test(location.search)&&!/[?&]full=1/.test(location.search)){location.replace('listen.html'+location.search);}}catch(e){}
+</script>
+<script>
 (function(){
 'use strict';
 
@@ -2825,8 +2829,8 @@ loadSpot();
 initYT();
 cloudLoad();
 var CLOUDDONE=CLOUD.cfg?Promise.resolve(cloudPull()).then(startSync,startSync):(startSync(),Promise.resolve());
-/* wait for the cloud copy and the YouTube id table, but not forever */
-if(DEEP)Promise.race([Promise.all([CLOUDDONE,YTMAPP]),new Promise(function(ok){setTimeout(ok,8000)})]).then(function(){runDeepLink(DEEP)});
+/* use the copy saved on this device (no waiting for the cloud), but wait briefly for the YouTube id table */
+if(DEEP)Promise.race([YTMAPP,new Promise(function(ok){setTimeout(ok,4000)})]).then(function(){runDeepLink(DEEP)});
 })();
 </script>
 </body>

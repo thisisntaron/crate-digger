@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1B1220">
+<title>Crate Digger: Listen</title>
+<style>
+html,body{margin:0;height:100%;background:#1B1220;color:#F4EEF7;font:17px/1.35 -apple-system,system-ui,Segoe UI,Roboto,sans-serif}
+main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;box-sizing:border-box;text-align:center}
+h1{font-size:15px;font-weight:600;color:#B9A9C7;margin:0}
+.name{font-size:28px;font-weight:700;margin:0;overflow-wrap:anywhere}
+.meta{color:#B9A9C7;font-size:15px;margin:0}
+a.go{display:block;width:100%;max-width:360px;box-sizing:border-box;padding:20px;border-radius:18px;background:#FF5C8A;color:#1B1220;font-weight:700;font-size:20px;text-decoration:none}
+a.sub{color:#B9A9C7;font-size:15px}
+</style></head><body><main id="m"><h1>Crate Digger</h1><p class="meta">Picking a playlist...</p></main>
+<script>
+/* Lean "Listen" launcher for the widget. Same storage as the app (same origin), none of its weight:
+   no art, no player, no cloud sync. Picks one playlist the way the Listen tab does (same Any mood cooldown),
+   asks the queue server for the queue, then shows one big Open button (a real tap is what hands the link to the YouTube Music app). */
+(function(){
+var KEY='crate-digger-v3',QS_KEY='crate-queue',LISTEN_MIN=20,LISTEN_COOLDOWN=15;
+var MOODS=['sad','ponderous','dreamy','chill','angsty','dancy','upbeat','energetic','angry'];
+var m=document.getElementById('m');
+function show(html){m.innerHTML='<h1>Crate Digger</h1>'+html}
+function esc(x){return String(x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function shuffle(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a}
+var q=new URLSearchParams(location.search),mood=String(q.get('listen')||'any').toLowerCase();
+if(mood!=='any'&&MOODS.indexOf(mood)<0)mood='any';
+var S=null;try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
+if(!S||!S.decks||!S.decks.length){show('<p class="meta">No saved playlists in this browser yet. Open Crate Digger once here first.</p><a class="sub" href="./">Open Crate Digger</a>');return}
+try{history.replaceState(null,'',location.pathname)}catch(e){}
+fetch('data/ytmap.json').then(function(r){return r.ok?r.json():{}}).catch(function(){return {}}).then(function(YT){
+  function ytId(id){return String(id).length===11?String(id):(YT[id]&&YT[id][0])||''}
+  function ok(d){return d.ids.map(ytId).filter(Boolean)}
+  var decks=S.decks.filter(function(d){return (mood==='any'||d.mood===mood)&&ok(d).length>=LISTEN_MIN});
+  if(!decks.length){show('<p class="meta">No playlist is ready for that mood yet.</p><a class="sub" href="./?tab=listen">Open Listen</a>');return}
+  if(!S.lcool)S.lcool={};if(!S.lroll)S.lroll=0;
+  var pool=decks;
+  if(mood==='any'){
+    var r=++S.lroll,c=S.lcool;
+    Object.keys(c).forEach(function(k){if(r-c[k]>LISTEN_COOLDOWN||!S.decks.some(function(d){return d.id===k}))delete c[k]});
+    var rest=function(d){return c[d.id]!=null&&r-c[d.id]<=LISTEN_COOLDOWN};
+    pool=decks.filter(function(d){return !rest(d)});
+    if(pool.length<3){var back=decks.filter(rest).sort(function(a,b){return c[a.id]-c[b.id]});pool=pool.concat(back.slice(0,3-pool.length))}
+  }
+  var d=pool[Math.floor(Math.random()*pool.length)],nm=d.name||'Untitled deck';
+  S.lcool[d.id]=S.lroll;
+  /* write back only the two cooldown fields, on top of whatever the app saved last */
+  try{var cur=JSON.parse(localStorage.getItem(KEY)||'null');if(cur){cur.lroll=S.lroll;cur.lcool=S.lcool;localStorage.setItem(KEY,JSON.stringify(cur))}}catch(e){}
+  var ids=shuffle(ok(d)).slice(0,50);
+  function done(url,yt){
+    show('<p class="name">'+esc(nm)+'</p><p class="meta">'+ids.length+' songs, shuffled'+(yt?' (regular YouTube)':'')+'</p><a class="go" href="'+esc(url)+'">'+(yt?'Open in YouTube':'Open in YouTube Music')+'</a><a class="sub" href="./?tab=listen">Open Listen</a>');
+  }
+  var www='https://www.youtube.com/watch_videos?video_ids='+ids.join(',');
+  var cfg=null;try{cfg=JSON.parse(localStorage.getItem(QS_KEY)||'null')}catch(e){}
+  var music=false;try{music=localStorage.getItem('crate-opener')==='music'}catch(e){}
+  if(!(cfg&&cfg.url&&cfg.token&&music)){done(music?'https://music.youtube.com/watch_videos?video_ids='+ids.join(','):www,!music);return}
+  show('<p class="name">'+esc(nm)+'</p><p class="meta">Building the queue...</p>');
+  var ac=typeof AbortController==='function'?new AbortController():null,t=setTimeout(function(){if(ac)ac.abort()},25000);
+  fetch(cfg.url.replace(/\/+$/,'')+'/queue',{method:'POST',headers:{'X-Token':cfg.token,'Content-Type':'application/json'},body:JSON.stringify({ids:ids,name:nm}),signal:ac?ac.signal:undefined,cache:'no-store'})
+    .then(function(r){clearTimeout(t);return r.json().catch(function(){return {}})})
+    .then(function(j){if(j&&j.ok&&j.url)done(j.url,false);else{done(www,true)}},function(){clearTimeout(t);done(www,true)});
+});
+})();
+</script></body></html>

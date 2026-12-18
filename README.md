@@ -144,6 +144,9 @@ Rules enforced by the code: a song is in at most one deck (`leaveOtherDecks`); `
 ### 4.2b Home screen link (`?listen=`)
 `index.html?listen=any` (or `?listen=<mood key>`: sad, ponderous, dreamy, chill, angsty, dancy, upbeat, energetic, angry) picks one playlist the way the Listen tab does (same Any mood roll counter and 15 roll cooldown, so a widget and the Listen tab share one history) and builds its queue. It waits for the cloud copy and `ytmap.json` first (8 s at most). The Listen tab shows the playlist with an `Open in YouTube Music` button and scrolls to it; one tap opens the YouTube Music app. (`&auto=1` is accepted but ignored: a redirect from a link lands in the browser's web player, only a real tap hands the link to the app.) `?tab=listen` just opens the Listen tab (used by the widget's Open Listen button). The parameters are removed from the address bar after reading. The queue server settings are per browser (`crate-queue` in localStorage), so the link has to open in the browser where the server was connected. Nothing secret goes in the link.
 
+### 4.2c `listen.html` (the lean launcher)
+Widget links (`?listen=...`) are sent from `index.html` to `listen.html` right at the top of the script, before the app loads (add `&full=1` to stay in the full app). `listen.html` is one small file with no art, no YouTube player and no cloud sync. It reads the same localStorage as the app (same origin, which is why it must stay on the same site and not on a subdomain), picks a playlist with the same Any mood cooldown, writes only `lroll` and `lcool` back, asks the queue server for the queue and shows one big Open button. Without queue server settings it shows a plain YouTube link instead. Because it skips the cloud, a cooldown change made here reaches the cloud the next time the app saves something.
+
 ### 4.3 Key constants
 
 ```
