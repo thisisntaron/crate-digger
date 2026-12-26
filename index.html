@@ -1750,7 +1750,7 @@ function qlinkHtml(){
     +'<a class="btn primary" href="'+esc(q.url)+'" target="_blank" rel="noopener">'+(q.yt?'Open in YouTube':'Open in YouTube Music')+'</a></div>';
 }
 /* ---------- listen: pick a mood, get a few playlists, play one shuffled in YouTube ---------- */
-var LISTEN_MIN=20,LISTEN_COOLDOWN=15;
+var LISTEN_MIN=20,LISTEN_COOLDOWN=25;
 function listenDecks(mood){
   return S.decks.filter(function(d){return (mood==='any'||d.mood===mood)&&ytSplit(d).ok.length>=LISTEN_MIN});
 }
