@@ -37,7 +37,7 @@ fetch('data/ytmap.json').then(function(r){return r.ok?r.json():{}}).catch(functi
   var pool=decks;
   if(mood==='any'){
     var r=++S.lroll,c=S.lcool;
-    Object.keys(c).forEach(function(k){if(r-c[k]>LISTEN_COOLDOWN||!S.decks.some(function(d){return d.id===k}))delete c[k]});
+    Object.keys(c).forEach(function(k){if(r-c[k]>LISTEN_COOLDOWN||!S.decks.some(function(d){return String(d.id)===k}))delete c[k]});
     var rest=function(d){return c[d.id]!=null&&r-c[d.id]<=LISTEN_COOLDOWN};
     pool=decks.filter(function(d){return !rest(d)});
     if(pool.length<3){var back=decks.filter(rest).sort(function(a,b){return c[a.id]-c[b.id]});pool=pool.concat(back.slice(0,3-pool.length))}

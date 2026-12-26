@@ -1774,7 +1774,7 @@ function listenPool(mood,r){
 /* One Any mood roll: counts it and forgets cooldowns that have run out. Returns the roll number. */
 function listenRoll(mood){
   var r=S.lroll||0;
-  if(mood==='any'){lcool();r=++S.lroll;Object.keys(S.lcool).forEach(function(k){if(r-S.lcool[k]>LISTEN_COOLDOWN||!S.decks.some(function(d){return d.id===k}))delete S.lcool[k]});save()}
+  if(mood==='any'){lcool();r=++S.lroll;Object.keys(S.lcool).forEach(function(k){if(r-S.lcool[k]>LISTEN_COOLDOWN||!S.decks.some(function(d){return String(d.id)===k}))delete S.lcool[k]});save()}
   return r;
 }
 function listenPick(){
