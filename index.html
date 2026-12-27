@@ -348,7 +348,7 @@ input.deckname{font:800 28px/1.1 var(--font-display);letter-spacing:-.015em;back
 /* playlist tiles */
 .cin{width:100%;animation:rise .35s ease-out}
 .rechead{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;flex:0 0 auto;min-width:0}
-.rmw{display:flex;align-items:center;gap:4px;margin-left:auto}
+.rmw{display:flex;align-items:center;gap:4px;margin-left:0;min-width:66px;justify-content:flex-end}
 .rmw b{font:700 11px/1 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
 .rmw.on b{color:hsl(var(--mh) 80% 72%)}
 .rmood{-webkit-appearance:none;appearance:none;flex:1 0 100%;width:100%;height:36px;margin:0;background:transparent;touch-action:pan-y;opacity:.6;cursor:pointer}
@@ -357,8 +357,9 @@ input.deckname{font:800 28px/1.1 var(--font-display);letter-spacing:-.015em;back
 .rmood::-moz-range-track{height:10px;border-radius:99px;background:var(--trk,linear-gradient(90deg,hsl(205 55% 40%),hsl(50 65% 45%),hsl(8 65% 45%)))}
 .rmood::-webkit-slider-thumb{-webkit-appearance:none;width:32px;height:32px;margin-top:-11px;border-radius:50%;border:3px solid #fff;background:hsl(var(--mh) 65% 55%);box-shadow:0 1px 6px rgba(0,0,0,.5)}
 .rmood::-moz-range-thumb{width:26px;height:26px;border-radius:50%;border:3px solid #fff;background:hsl(var(--mh) 65% 55%);box-shadow:0 1px 6px rgba(0,0,0,.5)}
-.rmen{border:1.5px solid hsl(var(--eh) 55% 45%);background:transparent;color:hsl(var(--eh) 80% 72%);border-radius:99px;font:700 11px/1 var(--font-mono);letter-spacing:.04em;padding:5px 8px;min-height:28px;white-space:nowrap}
-.rmskip{border:0;background:transparent;color:var(--muted);font:600 11px/1 var(--font-mono);text-decoration:underline;padding:6px 4px;min-height:28px}
+.rmens{display:flex;gap:4px;margin-left:auto}
+.rmen{border:1.5px solid hsl(var(--eh) 55% 45%);background:transparent;color:hsl(var(--eh) 80% 72%);border-radius:99px;font:700 11px/1 var(--font-mono);letter-spacing:.04em;padding:6px 9px;min-height:28px;white-space:nowrap}
+.rmen.on{background:hsl(var(--eh) 65% 55%);border-color:hsl(var(--eh) 65% 55%);color:#111}
 .rmoff{border:0;background:transparent;color:var(--muted);font-size:18px;line-height:1;padding:2px 6px;min-width:28px;min-height:28px}
 .lhint{margin:6px 0 12px;color:var(--muted);font-size:14px}
 .lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
@@ -2138,10 +2139,10 @@ function recDecks(id){
   return out.slice(0,REC_MAX).map(function(x){return x.id});
 }
 function recMoodAt(v){return MOODS[Math.max(0,Math.min(MOODS.length-1,Math.round(v)))]}
-/* The sort screen slider has two stages on one bar: first it picks an energy level (3 stops), then it switches to the 6 vibes.
-   ST.ren = 'low'|'mid'|'high'|'any' (any = skipped), ST.rvib = vibe slider value (0 to 5) or null. Energy ranks first, vibe breaks ties. */
+/* The sort screen's Recommended bar has three energy chips and a vibe slider.
+   ST.ren = 'low'|'mid'|'high' or null (tap the chip again to clear), ST.rvib = vibe slider value (0 to 5) or null. Energy ranks first, vibe breaks ties. */
 function recState(){
-  var en=(ST.ren&&ST.ren!=='any')?ST.ren:null,vi=(typeof ST.rvib==='number')?Math.max(0,Math.min(MOODS.length-1,Math.round(ST.rvib))):null;
+  var en=ST.ren||null,vi=(typeof ST.rvib==='number')?Math.max(0,Math.min(MOODS.length-1,Math.round(ST.rvib))):null;
   return {en:en,vi:vi,vk:vi===null?null:MOODS[vi].k,on:!!(en||vi!==null)};
 }
 /* 2 = the deck's energy is the chosen one, 1 = next to it (or the deck has no energy at all), 0 = far. Untagged decks use their suggested energy. */
@@ -2153,16 +2154,11 @@ function recTier(d,en){
 }
 function moodTrack(){return 'linear-gradient(90deg,'+MOODS.map(function(m){return 'hsl('+m.h+' 55% 42%)'}).join(',')+')'}
 function recHead(){
-  var rs=recState(),st2=!!ST.ren,lbl,h,v;
-  if(!st2){v=1;lbl='Slide: energy';h=ENERGIES[1].h}
-  else if(rs.vi!==null){v=ST.rvib;lbl=MOODS[rs.vi].n;h=MOODS[rs.vi].h}
-  else{v=2.5;lbl='Slide: vibe';h=190}
-  var ec=st2?ENERGIES.filter(function(x){return x.k===ST.ren})[0]:null;
-  return '<div class="rechead" style="--mh:'+h+'"><span class="rechd">Recommended</span><span class="rmw'+(rs.vi!==null?' on':'')+'">'
-    +(st2?'<button class="rmen" data-act="rm-en-off" style="--eh:'+(ec?ec.h:190)+'" aria-label="Clear energy">'+(ec?ec.n+' energy':'Any energy')+' ×</button>':'<button class="rmskip" data-act="rm-en-skip">Skip</button>')
-    +'<b id="rmlab">'+lbl+'</b>'
-    +(rs.vi!==null?'<button class="rmoff" data-act="rm-off" aria-label="Clear vibe">×</button>':'')+'</span>'
-    +'<input type="range" class="rmood'+((rs.vi!==null)?' on':'')+'" id="rmood" data-stage="'+(st2?2:1)+'" min="0" max="'+(st2?MOODS.length-1:2)+'" step="0.1" value="'+v+'" style="--trk:'+(st2?moodTrack():'linear-gradient(90deg,hsl(205 55% 40%),hsl(50 65% 45%),hsl(8 65% 45%))')+'" aria-label="'+(st2?'Vibe for recommendations':'Energy for recommendations')+'"></div>';
+  var rs=recState(),on=rs.vi!==null,v=on?ST.rvib:2.5,m=on?MOODS[rs.vi]:null;
+  return '<div class="rechead" style="--mh:'+(m?m.h:190)+'"><span class="rechd">Recommended</span>'
+    +'<span class="rmens" role="group" aria-label="Energy for recommendations">'+ENERGIES.map(function(e){return '<button type="button" class="rmen'+(ST.ren===e.k?' on':'')+'" data-act="rm-en" data-en="'+e.k+'" style="--eh:'+e.h+'">'+(e.k==='mid'?'Med':e.n)+'</button>'}).join('')+'</span>'
+    +'<span class="rmw'+(on?' on':'')+'"><b id="rmlab">'+(on?m.n:'Any vibe')+'</b>'+(on?'<button class="rmoff" data-act="rm-off" aria-label="Clear vibe">×</button>':'')+'</span>'
+    +'<input type="range" class="rmood'+(on?' on':'')+'" id="rmood" min="0" max="'+(MOODS.length-1)+'" step="0.1" value="'+v+'" style="--trk:'+moodTrack()+'" aria-label="Vibe for recommendations"></div>';
 }
 /* genre counts for a deck, as JSON so the search can say "Indie rock (12)" */
 function deckGenres(d){
@@ -2184,7 +2180,7 @@ function ringHtml(id){
       +' style="--k:'+k+(it.m?';--mh:'+it.m.h:'')+'"><span class="rl">'+esc(it.label)+'</span>'+(it.k==='deck'?'<span class="rc">'+it.n+'/'+DECK_MAX+(it.m?' · '+it.m.n:'')+'</span>':'')+(it.k==='deck'&&it.last&&it.last.length?'<span class="rs">'+it.last.map(function(t){return '<i>'+esc(t)+'</i>'}).join('')+'</span>':'')+'</button>';
   }
   var html='';
-  if(recs.length||rs.on||ST.ren||S.decks.some(function(d){return (d.mood||d.en)&&deckOpen(d)})){
+  if(recs.length||rs.on||S.decks.some(function(d){return (d.mood||d.en)&&deckOpen(d)})){
     html+='<div class="recwrap" style="--r3:'+(Math.max(1,Math.ceil(recs.length/3))+1)+';--r2:'+(Math.max(1,Math.ceil(recs.length/2))+1)+'">'+recHead()+'<div class="recrow">'
       +recs.map(function(rid,j){var it=items.filter(function(x){return x.id===rid})[0];return it?tile(it,j,' rec'):''}).join('')+'</div></div>';
   }
@@ -2797,8 +2793,7 @@ document.addEventListener('click',function(e){
     case 'l-energy':ST.len=(ST.len===t.dataset.en)?'':t.dataset.en;if(!ST.lmood)ST.lmood='any';ST.lseen=[];listenPick();render();break;
     case 'l-mood':ST.lmood=t.dataset.mood;ST.lseen=[];listenPick();render();var lp=document.querySelector('.lpicks');if(lp)lp.scrollIntoView({block:'nearest',behavior:'smooth'});break;
     case 'rm-off':{ST.rvib=null;var rc2=curCardId();if(rc2)fillRing(rc2,false);break}
-    case 'rm-en-off':{ST.ren=null;ST.rvib=null;var rc3=curCardId();if(rc3)fillRing(rc3,false);break}
-    case 'rm-en-skip':{ST.ren='any';var rc4=curCardId();if(rc4)fillRing(rc4,false);break}
+    case 'rm-en':{ST.ren=(ST.ren===t.dataset.en)?null:t.dataset.en;var rc3=curCardId();if(rc3)fillRing(rc3,false);break}
     case 'l-more':listenPick();render();break;
     case 'l-opener':try{localStorage.setItem('crate-opener',openerMusic()?'yt':'music')}catch(e){}render();break;
     case 'l-play':{d=S.decks.find(function(x){return x.id===id});if(d){lcool();S.lcool[d.id]=S.lroll;save();var ids=shuffleArr(ytSplit(d).ok).slice(0,50);if(ids.length){if(qsOn())queuePlay(d,ids);else window.open(qUrl(ids),'_blank','noopener')}}break}
@@ -2830,9 +2825,8 @@ document.addEventListener('input',function(e){
   else if(id==='rsearch'){ST.rq=e.target.value;filterRing()}
   else if(id==='dsearch'){ST.dq=e.target.value;filterDecks()}
   else if(id==='rmood'){
-    var v1=+e.target.value,hd=e.target.closest('.rechead'),lb=$('#rmlab'),w=hd&&hd.querySelector('.rmw');
-    if(e.target.dataset.stage==='1'){var en1=ENERGIES[Math.max(0,Math.min(2,Math.round(v1)))];if(hd)hd.style.setProperty('--mh',en1.h);if(lb)lb.textContent=en1.n+' energy'}
-    else{ST.rvib=v1;var mm=recMoodAt(v1);e.target.classList.add('on');if(hd)hd.style.setProperty('--mh',mm.h);if(w)w.classList.add('on');if(lb)lb.textContent=mm.n}
+    ST.rvib=+e.target.value;var mm=recMoodAt(ST.rvib),hd=e.target.closest('.rechead'),lb=$('#rmlab'),w=hd&&hd.querySelector('.rmw');
+    e.target.classList.add('on');if(hd)hd.style.setProperty('--mh',mm.h);if(w)w.classList.add('on');if(lb)lb.textContent=mm.n;
   }
   else if(id==='road-rename'){var rr=curRoad();if(rr){rr.name=e.target.value.slice(0,40);save()}}
   else if(id==='deck-name'){var d=curDeck();if(d){d.name=e.target.value.slice(0,40);save()}}
@@ -2841,7 +2835,7 @@ document.addEventListener('input',function(e){
 document.addEventListener('change',function(e){
   if(e.target.id==='sort'){ST.sort=e.target.value;renderGrid()}
   else if(e.target.id==='dsort'){try{localStorage.setItem('crate-dsort',e.target.value)}catch(x){}render()}
-  else if(e.target.id==='rmood'){if(e.target.dataset.stage==='1')ST.ren=ENERGIES[Math.max(0,Math.min(2,Math.round(+e.target.value)))].k;else ST.rvib=+e.target.value;var rc=curCardId();if(rc)fillRing(rc,false)}
+  else if(e.target.id==='rmood'){ST.rvib=+e.target.value;var rc=curCardId();if(rc)fillRing(rc,false)}
 });
 document.addEventListener('keydown',function(e){
   if(e.key==='Enter'&&(e.target.id==='deck-name'||e.target.id==='rsearch'||e.target.id==='dsearch')){e.target.blur()}
