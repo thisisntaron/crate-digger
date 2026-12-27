@@ -18,7 +18,7 @@ a.sub{color:#B9A9C7;font-size:15px}
    asks the queue server for the queue, then shows one big Open button (a real tap is what hands the link to the YouTube Music app). */
 (function(){
 var KEY='crate-digger-v3',QS_KEY='crate-queue',LISTEN_MIN=20,LISTEN_COOLDOWN=25;
-var MOODS=['sad','ponderous','dreamy','angsty','upbeat','dancy','angry'],ENERGIES=['low','mid','high'];
+var MOODS=['sad','ponderous','dreamy','angsty','upbeat','dancy'],ENERGIES=['low','mid','high'];
 var m=document.getElementById('m');
 function show(html){m.innerHTML='<h1>Crate Digger</h1>'+html}
 function esc(x){return String(x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -32,7 +32,7 @@ try{history.replaceState(null,'',location.pathname)}catch(e){}
 fetch('data/ytmap.json').then(function(r){return r.ok?r.json():{}}).catch(function(){return {}}).then(function(YT){
   function ytId(id){return String(id).length===11?String(id):(YT[id]&&YT[id][0])||''}
   function ok(d){return d.ids.map(ytId).filter(Boolean)}
-  var decks=S.decks.filter(function(d){return (mood==='any'||d.mood===mood)&&(!en||d.en===en)&&ok(d).length>=LISTEN_MIN});
+  var decks=S.decks.filter(function(d){return (mood==='any'||(d.mood==='angry'?'angsty':d.mood)===mood)&&(!en||d.en===en)&&ok(d).length>=LISTEN_MIN});
   if(!decks.length){show('<p class="meta">No playlist is ready for that vibe and energy yet.</p><a class="sub" href="./?tab=listen">Open Listen</a>');return}
   if(!S.lcool)S.lcool={};if(!S.lroll)S.lroll=0;
   var pool=decks;

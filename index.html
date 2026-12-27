@@ -2051,10 +2051,11 @@ var REC_MAX=6,REC_MOOD_SPAN=2;
 /* Moods, ordered low to high energy. Each playlist can carry one; tiles sort in this order and wear the colour. */
 /* Each deck has two tags: a vibe (d.mood) and an energy level (d.en: low, mid or high). */
 var MOODS=[{k:'sad',n:'Sad',h:225},{k:'ponderous',n:'Ponderous',h:252},{k:'dreamy',n:'Dreamy',h:285},
-  {k:'angsty',n:'Angsty',h:320},{k:'upbeat',n:'Happy',h:135},{k:'dancy',n:'Dancy',h:28},{k:'angry',n:'Angry',h:2}];
+  {k:'angsty',n:'Angsty',h:320},{k:'upbeat',n:'Happy',h:135},{k:'dancy',n:'Dancy',h:28}];
 var ENERGIES=[{k:'low',n:'Low',h:205},{k:'mid',n:'Medium',h:50},{k:'high',n:'High',h:8}];
-/* Chill and Energetic are retired (Dancy is a vibe again). A deck that had one keeps it as d.oldmood (a hint) and is untagged again. */
-function normMoods(st){var LEGACY=['chill','energetic'];(st.decks||[]).forEach(function(k){if(k.mood&&LEGACY.indexOf(k.mood)>=0){k.oldmood=k.mood;delete k.mood}if(k.oldmood==='dancy'){if(!k.mood)k.mood='dancy';delete k.oldmood}})}
+/* Angry was merged into Angsty (the deck keeps d.oldmood='angry', which only nudges the energy suggestion up). Chill and Energetic are retired (Dancy is a vibe again). A deck that had one keeps it as d.oldmood (a hint) and is untagged again. */
+function normMoods(st){var LEGACY=['chill','energetic'];(st.roads||[]).forEach(function(r){var m=r.cfg&&r.cfg.moods;if(m&&m.angry){m.angsty=true;delete m.angry}});
+  (st.decks||[]).forEach(function(k){if(k.mood==='angry'){k.mood='angsty';if(!k.oldmood)k.oldmood='angry'}if(k.mood&&LEGACY.indexOf(k.mood)>=0){k.oldmood=k.mood;delete k.mood}if(k.oldmood==='dancy'){if(!k.mood)k.mood='dancy';delete k.oldmood}})}
 function enOf(d){for(var i=0;i<ENERGIES.length;i++)if(ENERGIES[i].k===(d&&d.en))return ENERGIES[i];return null}
 /* Suggested energy: the average tempo of the deck's genres (GEN bpm), nudged by its vibe and by an old Chill or Energetic tag. A guess to confirm, not a measurement. */
 var EN_ADJ={sad:-8,dreamy:-10,ponderous:-6,angry:10,upbeat:4,dancy:8,chill:-15,energetic:15};
