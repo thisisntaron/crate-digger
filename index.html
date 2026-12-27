@@ -353,10 +353,12 @@ input.deckname{font:800 28px/1.1 var(--font-display);letter-spacing:-.015em;back
 .rmw.on b{color:hsl(var(--mh) 80% 72%)}
 .rmood{-webkit-appearance:none;appearance:none;flex:1 0 100%;width:100%;height:36px;margin:0;background:transparent;touch-action:pan-y;opacity:.6;cursor:pointer}
 .rmood.on{opacity:1}
-.rmood::-webkit-slider-runnable-track{height:10px;border-radius:99px;background:linear-gradient(90deg,hsl(225 55% 40%),hsl(285 55% 42%),hsl(188 55% 40%),hsl(50 65% 45%),hsl(135 50% 40%),hsl(24 70% 48%),hsl(2 65% 45%))}
-.rmood::-moz-range-track{height:10px;border-radius:99px;background:linear-gradient(90deg,hsl(225 55% 40%),hsl(285 55% 42%),hsl(188 55% 40%),hsl(50 65% 45%),hsl(135 50% 40%),hsl(24 70% 48%),hsl(2 65% 45%))}
+.rmood::-webkit-slider-runnable-track{height:10px;border-radius:99px;background:var(--trk,linear-gradient(90deg,hsl(205 55% 40%),hsl(50 65% 45%),hsl(8 65% 45%)))}
+.rmood::-moz-range-track{height:10px;border-radius:99px;background:var(--trk,linear-gradient(90deg,hsl(205 55% 40%),hsl(50 65% 45%),hsl(8 65% 45%)))}
 .rmood::-webkit-slider-thumb{-webkit-appearance:none;width:32px;height:32px;margin-top:-11px;border-radius:50%;border:3px solid #fff;background:hsl(var(--mh) 65% 55%);box-shadow:0 1px 6px rgba(0,0,0,.5)}
 .rmood::-moz-range-thumb{width:26px;height:26px;border-radius:50%;border:3px solid #fff;background:hsl(var(--mh) 65% 55%);box-shadow:0 1px 6px rgba(0,0,0,.5)}
+.rmen{border:1.5px solid hsl(var(--eh) 55% 45%);background:transparent;color:hsl(var(--eh) 80% 72%);border-radius:99px;font:700 11px/1 var(--font-mono);letter-spacing:.04em;padding:5px 8px;min-height:28px;white-space:nowrap}
+.rmskip{border:0;background:transparent;color:var(--muted);font:600 11px/1 var(--font-mono);text-decoration:underline;padding:6px 4px;min-height:28px}
 .rmoff{border:0;background:transparent;color:var(--muted);font-size:18px;line-height:1;padding:2px 6px;min-width:28px;min-height:28px}
 .lhint{margin:6px 0 12px;color:var(--muted);font-size:14px}
 .lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
@@ -1082,7 +1084,7 @@ function loadBackupText(text){
   var cards=Object.keys(st.owned).length;
   var have=ownedIds().length>0||S.decks.length>0;
   if(have&&!window.confirm('Replace what is on this device ('+ownedIds().length+' cards, '+S.decks.length+' decks) with the backup ('+cards+' cards, '+st.decks.length+' decks)?'))return false;
-  sndStop();ST.open=null;ST.radial=null;ST.rq='';ST.rmood=null;ST.deckId=null;ST.roadId=null;ST.sheet=null;
+  sndStop();ST.open=null;ST.radial=null;ST.rq='';ST.rmood=null;ST.ren=null;ST.rvib=null;ST.deckId=null;ST.roadId=null;ST.sheet=null;
   S=st;SONGS=S.songs;artCache={};planCache={};
   var made=rowsCache?mergeRows(rowsCache).packs:0;
   save();
@@ -1189,7 +1191,7 @@ function applyRemote(j){
   var u={};st.decks.forEach(function(k){k.ids=k.ids.filter(function(i){if(u[i])return false;u[i]=1;return true})});
   normMoods(st);
   CLOUD.applying=true;
-  sndStop();ST.open=null;ST.radial=null;ST.rq='';ST.rmood=null;ST.deckId=null;ST.roadId=null;ST.sheet=null;
+  sndStop();ST.open=null;ST.radial=null;ST.rq='';ST.rmood=null;ST.ren=null;ST.rvib=null;ST.deckId=null;ST.roadId=null;ST.sheet=null;
   S=st;SONGS=S.songs;artCache={};planCache={};
   if(rowsCache)mergeRows(rowsCache);
   save();
@@ -2080,7 +2082,7 @@ function moodPickerHtml(cur,act){
    that can lift a close genre match but never outranks a same-artist deck. Top REC_MAX, empty decks skipped. */
 function recDecks(id){
   var s=SONGS[id];if(!s)return [];
-  var mine=artistKeys(s.a),out=[],votes={},vt=0,slide=(typeof ST.rmood==='number')?ST.rmood:null,simK=SIMON?simKeys(s):null;
+  var mine=artistKeys(s.a),out=[],votes={},vt=0,rs=recState(),slide=rs.on?1:null,simK=SIMON?simKeys(s):null;
   function stat(d){
     var am=0,gm=0;
     d.ids.forEach(function(x){var o=SONGS[x];if(!o||x===id)return;
@@ -2098,13 +2100,12 @@ function recDecks(id){
   if(exp)conf=votes[exp]/vt;
   S.decks.filter(deckOpen).forEach(function(d){
     if(!d.ids.length||d.ids.indexOf(id)>=0)return;
-    if(slide!==null&&!(d.mood&&Math.abs(moodRank(d)-slide)<=REC_MOOD_SPAN))return;
     var t=stat(d),share=t.gm/d.ids.length,sc=0,bonus=(exp&&d.mood===exp)?15*conf:0;
     /* similar artists (Last.fm): 0 to 45 points for how close this song's artist is to artists already in the deck */
     var sp=0;if(simK){var st=simToDeck(simK,d,id);sp=Math.min(st.sum,1.5)/1.5*45}
     if(slide!==null){
       /* slider on: artist matches still outrank everything else, but within a tier the mood you dialled in decides */
-      var fit=d.mood?1-Math.min(Math.abs(moodRank(d)-slide),4)/4:0;
+      var fit=(rs.vi!==null&&d.mood)?1-Math.min(Math.abs(moodRank(d)-rs.vi),4)/4:0;
       if(t.am>0)sc=100+Math.min(t.am,5)*3+share*5+fit*30+sp*0.2;
       else if(share>=0.4&&t.gm>=2)sc=Math.min(share*100,85)+fit*12+sp*0.5;
       else if(sp>=10)sc=25+sp+fit*12;
@@ -2113,25 +2114,55 @@ function recDecks(id){
     else if(share>=0.4&&t.gm>=2)sc=share*100+bonus+sp*0.5;
     else if(bonus>0&&share>=0.25&&t.gm>=2)sc=share*100+bonus+sp*0.5;
     else if(sp>=10)sc=25+sp+bonus*0.5;
-    if(sc>0)out.push({id:d.id,sc:sc,n:d.ids.length});
+    if(sc>0){if(rs.on)sc+=recTier(d,rs.en)*1000;out.push({id:d.id,sc:sc,n:d.ids.length})}
   });
   out.sort(function(a,b){return b.sc-a.sc||b.n-a.n});
+  if(rs.en){
+    /* energy ranks first: decks of the chosen energy join the list even with no artist or genre match, behind the ones that do match */
+    var inn={};out.forEach(function(x){inn[x.id]=1});
+    S.decks.filter(deckOpen).forEach(function(d){
+      if(!d.ids.length||d.ids.indexOf(id)>=0||inn[d.id]||recTier(d,rs.en)!==2)return;
+      var t=stat(d),fv=(rs.vi!==null&&d.mood)?1-Math.min(Math.abs(moodRank(d)-rs.vi),4)/4:0;
+      out.push({id:d.id,sc:2000+fv*10+t.gm/d.ids.length*5,n:d.ids.length});
+    });
+    out.sort(function(a,b){return b.sc-a.sc||b.n-a.n});
+  }
   if(slide!==null&&out.length<REC_MAX){
-    /* not enough matches: fill with decks of the dialled-in mood itself, best genre fit first */
-    var mk=recMoodAt(slide).k,have={};out.forEach(function(x){have[x.id]=1});
-    var fill=S.decks.filter(deckOpen).filter(function(d){return d.mood===mk&&d.ids.length&&d.ids.indexOf(id)<0&&!have[d.id]})
-      .map(function(d){var t=stat(d);return {id:d.id,sc:t.gm/d.ids.length,n:d.ids.length}});
+    /* not enough matches: fill with decks of the dialled-in energy (or vibe), best genre fit first */
+    var have={};out.forEach(function(x){have[x.id]=1});
+    var fill=S.decks.filter(deckOpen).filter(function(d){return d.ids.length&&d.ids.indexOf(id)<0&&!have[d.id]&&((rs.en&&recTier(d,rs.en)===2)||(rs.vk&&d.mood===rs.vk))})
+      .map(function(d){var t=stat(d),fv=(rs.vi!==null&&d.mood)?1-Math.min(Math.abs(moodRank(d)-rs.vi),4)/4:0;return {id:d.id,sc:recTier(d,rs.en)*1000+fv*100+t.gm/d.ids.length*50,n:d.ids.length}});
     fill.sort(function(a,b){return b.sc-a.sc||b.n-a.n});
     out=out.concat(fill);
   }
   return out.slice(0,REC_MAX).map(function(x){return x.id});
 }
 function recMoodAt(v){return MOODS[Math.max(0,Math.min(MOODS.length-1,Math.round(v)))]}
+/* The sort screen slider has two stages on one bar: first it picks an energy level (3 stops), then it switches to the 6 vibes.
+   ST.ren = 'low'|'mid'|'high'|'any' (any = skipped), ST.rvib = vibe slider value (0 to 5) or null. Energy ranks first, vibe breaks ties. */
+function recState(){
+  var en=(ST.ren&&ST.ren!=='any')?ST.ren:null,vi=(typeof ST.rvib==='number')?Math.max(0,Math.min(MOODS.length-1,Math.round(ST.rvib))):null;
+  return {en:en,vi:vi,vk:vi===null?null:MOODS[vi].k,on:!!(en||vi!==null)};
+}
+/* 2 = the deck's energy is the chosen one, 1 = next to it (or the deck has no energy at all), 0 = far. Untagged decks use their suggested energy. */
+function recTier(d,en){
+  if(!en)return 0;
+  var e=d.en||energySuggest(d);if(!e)return 1;
+  var a=-1,b=-1;ENERGIES.forEach(function(x,k){if(x.k===e)a=k;if(x.k===en)b=k});
+  return a===b?2:Math.abs(a-b)===1?1:0;
+}
+function moodTrack(){return 'linear-gradient(90deg,'+MOODS.map(function(m){return 'hsl('+m.h+' 55% 42%)'}).join(',')+')'}
 function recHead(){
-  var on=typeof ST.rmood==='number',v=on?ST.rmood:4,m=recMoodAt(v);
-  return '<div class="rechead" style="--mh:'+m.h+'"><span class="rechd">Recommended</span><span class="rmw'+(on?' on':'')+'"><b id="rmlab">'+(on?m.n:'Any mood')+'</b>'
-    +(on?'<button class="rmoff" data-act="rm-off" aria-label="Turn mood off">×</button>':'')+'</span>'
-    +'<input type="range" class="rmood'+(on?' on':'')+'" id="rmood" min="0" max="8" step="0.1" value="'+v+'" aria-label="Mood for recommendations"></div>';
+  var rs=recState(),st2=!!ST.ren,lbl,h,v;
+  if(!st2){v=1;lbl='Slide: energy';h=ENERGIES[1].h}
+  else if(rs.vi!==null){v=ST.rvib;lbl=MOODS[rs.vi].n;h=MOODS[rs.vi].h}
+  else{v=2.5;lbl='Slide: vibe';h=190}
+  var ec=st2?ENERGIES.filter(function(x){return x.k===ST.ren})[0]:null;
+  return '<div class="rechead" style="--mh:'+h+'"><span class="rechd">Recommended</span><span class="rmw'+(rs.vi!==null?' on':'')+'">'
+    +(st2?'<button class="rmen" data-act="rm-en-off" style="--eh:'+(ec?ec.h:190)+'" aria-label="Clear energy">'+(ec?ec.n+' energy':'Any energy')+' ×</button>':'<button class="rmskip" data-act="rm-en-skip">Skip</button>')
+    +'<b id="rmlab">'+lbl+'</b>'
+    +(rs.vi!==null?'<button class="rmoff" data-act="rm-off" aria-label="Clear vibe">×</button>':'')+'</span>'
+    +'<input type="range" class="rmood'+((rs.vi!==null)?' on':'')+'" id="rmood" data-stage="'+(st2?2:1)+'" min="0" max="'+(st2?MOODS.length-1:2)+'" step="0.1" value="'+v+'" style="--trk:'+(st2?moodTrack():'linear-gradient(90deg,hsl(205 55% 40%),hsl(50 65% 45%),hsl(8 65% 45%))')+'" aria-label="'+(st2?'Vibe for recommendations':'Energy for recommendations')+'"></div>';
 }
 /* genre counts for a deck, as JSON so the search can say "Indie rock (12)" */
 function deckGenres(d){
@@ -2142,17 +2173,18 @@ function deckGenres(d){
 function ringHtml(id){
   var items=[];
   S.decks.filter(deckOpen).forEach(function(d){items.push({k:'deck',id:d.id,r:moodRank(d),m:moodOf(d),s:((d.name||'')+' '+(moodOf(d)?moodOf(d).n:'')+' '+(enOf(d)?enOf(d).n+' energy':'')+' '+d.ids.map(function(x){return SONGS[x]?SONGS[x].a:''}).join(' ')).toLowerCase(),label:d.name||'Untitled deck',on:d.ids.indexOf(id)>=0,n:d.ids.length,last:d.ids.slice(-2).reverse().map(function(x){return SONGS[x]?SONGS[x].t:''}).filter(Boolean),ti:d.ids.map(function(x){return SONGS[x]?SONGS[x].t:''}).filter(Boolean).join('\u001f'),ge:deckGenres(d)})});
-  var sl=(typeof ST.rmood==='number')?ST.rmood:null;
+  var rs=recState();
   /* slider on: the chosen mood's decks come first (right after Recommended), then the nearest moods, untagged last */
-  function dist(it){return sl===null?0:(it.m?Math.abs(it.r-sl):99)}
-  items=items.map(function(it,i){it.i=i;return it}).sort(function(p,q){return dist(p)-dist(q)||p.r-q.r||p.i-q.i});
+  function tr(it){var dk=S.decks.find(function(x){return x.id===it.id});return rs.en&&dk?recTier(dk,rs.en):0}
+  function dist(it){return rs.vi===null?0:(it.m?Math.abs(it.r-rs.vi):99)}
+  items=items.map(function(it,i){it.i=i;it.t=tr(it);return it}).sort(function(p,q){return q.t-p.t||dist(p)-dist(q)||p.r-q.r||p.i-q.i});
   var recs=recDecks(id);
   function tile(it,k,cls){
     return '<button class="rit '+it.k+(it.on?' on':'')+(it.m?' mood':'')+(cls||'')+'" data-s="'+esc(it.s)+'"'+(it.ti?' data-ti="'+esc(it.ti)+'"':'')+(it.ge?' data-ge="'+esc(it.ge)+'"':'')+' data-act="ring-'+it.k+'"'+(it.k==='deck'?' data-id="'+it.id+'" aria-pressed="'+(it.on?'true':'false')+'"':'')
       +' style="--k:'+k+(it.m?';--mh:'+it.m.h:'')+'"><span class="rl">'+esc(it.label)+'</span>'+(it.k==='deck'?'<span class="rc">'+it.n+'/'+DECK_MAX+(it.m?' · '+it.m.n:'')+'</span>':'')+(it.k==='deck'&&it.last&&it.last.length?'<span class="rs">'+it.last.map(function(t){return '<i>'+esc(t)+'</i>'}).join('')+'</span>':'')+'</button>';
   }
   var html='';
-  if(recs.length||typeof ST.rmood==='number'||S.decks.some(function(d){return d.mood&&deckOpen(d)})){
+  if(recs.length||rs.on||ST.ren||S.decks.some(function(d){return (d.mood||d.en)&&deckOpen(d)})){
     html+='<div class="recwrap" style="--r3:'+(Math.max(1,Math.ceil(recs.length/3))+1)+';--r2:'+(Math.max(1,Math.ceil(recs.length/2))+1)+'">'+recHead()+'<div class="recrow">'
       +recs.map(function(rid,j){var it=items.filter(function(x){return x.id===rid})[0];return it?tile(it,j,' rec'):''}).join('')+'</div></div>';
   }
@@ -2213,7 +2245,7 @@ function nextInQueue(){
 }
 function gotoNext(auto){
   var n=nextInQueue();
-  sndStop();ST.rq='';ST.rmood=null;
+  sndStop();ST.rq='';ST.rmood=null;ST.ren=null;ST.rvib=null;
   if(n===null){
     toast("That was the last card in the list. You've been through all of them.");
     if(auto){ST.radial=null;renderOverlay();render()}
@@ -2304,7 +2336,7 @@ function newDeck(ids){
   S.decks.push(d);save();return d;
 }
 function finishCard(fate){
-  ST.rq='';ST.rmood=null;
+  ST.rq='';ST.rmood=null;ST.ren=null;ST.rvib=null;
   if(ST.radial){if(ST.radial.q){gotoNext(true);return}sndStop();ST.radial=null;renderOverlay();render();return}
   var o=ST.open;if(!o||o.phase!=='cards')return;
   o.cards[o.i].fate=fate;sndStop();
@@ -2315,7 +2347,7 @@ function finishCard(fate){
 /* ---------- pack opening ---------- */
 function beginOpen(pid){
   var p=S.packs.find(function(x){return x.id===pid});if(!p)return;
-  ST.rq='';ST.rmood=null;ST.open={pid:pid,pack:{id:p.id,ids:p.ids.slice()},phase:'sealed',cards:[],i:0,flipped:false,busy:false};
+  ST.rq='';ST.rmood=null;ST.ren=null;ST.rvib=null;ST.open={pid:pid,pack:{id:p.id,ids:p.ids.slice()},phase:'sealed',cards:[],i:0,flipped:false,busy:false};
   renderOverlay();
 }
 function tear(){
@@ -2333,7 +2365,7 @@ function tear(){
   var wait=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:600;
   setTimeout(function(){
     if(ST.open!==o)return;
-    ST.rq='';ST.rmood=null;o.phase='cards';o.i=0;o.flipped=false;o.busy=false;renderOverlay();
+    ST.rq='';ST.rmood=null;ST.ren=null;ST.rvib=null;o.phase='cards';o.i=0;o.flipped=false;o.busy=false;renderOverlay();
   },wait);
 }
 function flipTap(){
@@ -2614,12 +2646,12 @@ document.addEventListener('click',function(e){
       render();break;
     case 'done':sndStop();ST.open=null;ST.pick=null;renderOverlay();render();break;
     case 'card':
-      ST.rq='';ST.rmood=null;ST.radial={id:sid};
+      ST.rq='';ST.rmood=null;ST.ren=null;ST.rvib=null;ST.radial={id:sid};
       ST.radial.q=Array.prototype.map.call(document.querySelectorAll('#grid .cardbtn'),function(b){return b.dataset.id});
       ST.radial.u=ST.gf==='unsorted';
       renderOverlay();if(ST.auto)pvStart(sid);break;
     case 'next-song':gotoNext(false);break;
-    case 'close-radial':sndStop();ST.rq='';ST.rmood=null;ST.radial=null;renderOverlay();render();break;
+    case 'close-radial':sndStop();ST.rq='';ST.rmood=null;ST.ren=null;ST.rvib=null;ST.radial=null;renderOverlay();render();break;
     case 'auto-toggle':toggleAuto();break;
     case 'listen':sndStop();break;
     case 'seek':
@@ -2764,7 +2796,9 @@ document.addEventListener('click',function(e){
     case 'export':ST.sheet={type:'export'};renderSheet(true);break;
     case 'l-energy':ST.len=(ST.len===t.dataset.en)?'':t.dataset.en;if(!ST.lmood)ST.lmood='any';ST.lseen=[];listenPick();render();break;
     case 'l-mood':ST.lmood=t.dataset.mood;ST.lseen=[];listenPick();render();var lp=document.querySelector('.lpicks');if(lp)lp.scrollIntoView({block:'nearest',behavior:'smooth'});break;
-    case 'rm-off':{ST.rmood=null;var rc2=curCardId();if(rc2)fillRing(rc2,false);break}
+    case 'rm-off':{ST.rvib=null;var rc2=curCardId();if(rc2)fillRing(rc2,false);break}
+    case 'rm-en-off':{ST.ren=null;ST.rvib=null;var rc3=curCardId();if(rc3)fillRing(rc3,false);break}
+    case 'rm-en-skip':{ST.ren='any';var rc4=curCardId();if(rc4)fillRing(rc4,false);break}
     case 'l-more':listenPick();render();break;
     case 'l-opener':try{localStorage.setItem('crate-opener',openerMusic()?'yt':'music')}catch(e){}render();break;
     case 'l-play':{d=S.decks.find(function(x){return x.id===id});if(d){lcool();S.lcool[d.id]=S.lroll;save();var ids=shuffleArr(ytSplit(d).ok).slice(0,50);if(ids.length){if(qsOn())queuePlay(d,ids);else window.open(qUrl(ids),'_blank','noopener')}}break}
@@ -2795,7 +2829,11 @@ document.addEventListener('input',function(e){
   else if(id==='add-q'){ST.addq=e.target.value;var al=$('#addlist');if(al)al.innerHTML=addRows()}
   else if(id==='rsearch'){ST.rq=e.target.value;filterRing()}
   else if(id==='dsearch'){ST.dq=e.target.value;filterDecks()}
-  else if(id==='rmood'){ST.rmood=+e.target.value;var mm=recMoodAt(ST.rmood),hd=e.target.closest('.rechead'),lb=$('#rmlab');e.target.classList.add('on');if(hd){hd.style.setProperty('--mh',mm.h);var w=hd.querySelector('.rmw');if(w)w.classList.add('on')}if(lb)lb.textContent=mm.n}
+  else if(id==='rmood'){
+    var v1=+e.target.value,hd=e.target.closest('.rechead'),lb=$('#rmlab'),w=hd&&hd.querySelector('.rmw');
+    if(e.target.dataset.stage==='1'){var en1=ENERGIES[Math.max(0,Math.min(2,Math.round(v1)))];if(hd)hd.style.setProperty('--mh',en1.h);if(lb)lb.textContent=en1.n+' energy'}
+    else{ST.rvib=v1;var mm=recMoodAt(v1);e.target.classList.add('on');if(hd)hd.style.setProperty('--mh',mm.h);if(w)w.classList.add('on');if(lb)lb.textContent=mm.n}
+  }
   else if(id==='road-rename'){var rr=curRoad();if(rr){rr.name=e.target.value.slice(0,40);save()}}
   else if(id==='deck-name'){var d=curDeck();if(d){d.name=e.target.value.slice(0,40);save()}}
   else if(e.target.dataset&&e.target.dataset.sid){var sd=S.decks.find(function(x){return x.id===+e.target.dataset.sid});if(sd){sd.name=e.target.value.slice(0,40);save()}}
@@ -2803,7 +2841,7 @@ document.addEventListener('input',function(e){
 document.addEventListener('change',function(e){
   if(e.target.id==='sort'){ST.sort=e.target.value;renderGrid()}
   else if(e.target.id==='dsort'){try{localStorage.setItem('crate-dsort',e.target.value)}catch(x){}render()}
-  else if(e.target.id==='rmood'){var rc=curCardId();if(rc)fillRing(rc,false)}
+  else if(e.target.id==='rmood'){if(e.target.dataset.stage==='1')ST.ren=ENERGIES[Math.max(0,Math.min(2,Math.round(+e.target.value)))].k;else ST.rvib=+e.target.value;var rc=curCardId();if(rc)fillRing(rc,false)}
 });
 document.addEventListener('keydown',function(e){
   if(e.key==='Enter'&&(e.target.id==='deck-name'||e.target.id==='rsearch'||e.target.id==='dsearch')){e.target.blur()}
@@ -2813,7 +2851,7 @@ document.addEventListener('keydown',function(e){
   if(e.key==='Escape'&&document.getElementById('namepanel')){closeNamePanel();return}
   if(e.key==='Escape'){
     if(ST.sheet){ST.sheet=null;renderSheet()}
-    else if(ST.radial){sndStop();ST.rq='';ST.rmood=null;ST.radial=null;renderOverlay();render()}
+    else if(ST.radial){sndStop();ST.rq='';ST.rmood=null;ST.ren=null;ST.rvib=null;ST.radial=null;renderOverlay();render()}
     else if(ST.open&&ST.open.phase!=='cards'){sndStop();ST.open=null;renderOverlay();render()}
   }
 });
