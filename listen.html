@@ -18,7 +18,7 @@ a.sub{color:#B9A9C7;font-size:15px}
    asks the queue server for the queue, then shows one big Open button (a real tap is what hands the link to the YouTube Music app). */
 (function(){
 var KEY='crate-digger-v3',QS_KEY='crate-queue',LISTEN_MIN=20,LISTEN_COOLDOWN=25;
-var MOODS=['sad','ponderous','dreamy','angsty','upbeat','angry'],ENERGIES=['low','mid','high'];
+var MOODS=['sad','ponderous','dreamy','angsty','upbeat','dancy','angry'],ENERGIES=['low','mid','high'];
 var m=document.getElementById('m');
 function show(html){m.innerHTML='<h1>Crate Digger</h1>'+html}
 function esc(x){return String(x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}

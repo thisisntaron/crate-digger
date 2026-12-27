@@ -376,6 +376,7 @@ input.deckname{font:800 28px/1.1 var(--font-display);letter-spacing:-.015em;back
 .mchip{display:inline-block;vertical-align:middle;margin-left:6px;padding:2px 8px;border-radius:99px;font:700 10px/1.3 var(--font-display);letter-spacing:.06em;text-transform:uppercase;background:hsl(var(--mh) 60% 22%);color:hsl(var(--mh) 85% 78%);border:1px solid hsl(var(--mh) 55% 42%)}
 .moodrow{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
 .mpick{font:600 12px/1 var(--font-body);padding:7px 10px;border-radius:99px;border:1.5px solid hsl(var(--mh) 55% 45%);background:transparent;color:hsl(var(--mh) 80% 75%)}
+.mpick.sug{border-style:dashed}
 .mpick.on{background:hsl(var(--mh) 65% 55%);border-color:hsl(var(--mh) 65% 55%);color:#111}
 #namepanel .moodrow{padding-bottom:2px}
 .deckrow.mood{border-left:6px solid hsl(var(--mh) 65% 55%)}
@@ -1599,7 +1600,8 @@ function tagSheetHtml(){
       +'<ul class="decklist tagsongs">'+rows+'</ul>'
       +(d.oldmood?'<p class="lhint" style="margin:8px 0 0">Was tagged '+esc(d.oldmood)+' before.</p>':'')
       +'<div class="moodrow" role="group" aria-label="Pick a vibe">'+moodPickerHtml(d.mood||'','tag-mood')+'</div>'
-      +'<div class="moodrow" role="group" aria-label="Pick an energy level">'+enPickerHtml(d.en||'','tag-energy')+'</div>'
+      +'<div class="moodrow" role="group" aria-label="Pick an energy level">'+enPickerHtml(d.en||'','tag-energy',energySuggest(d))+'</div>'
+      +(!d.en&&energySuggest(d)?'<p class="lhint" style="margin:6px 0 0">Suggested energy: '+enName(energySuggest(d))+' (dashed), from the genres'+(d.oldmood||d.mood?' and the vibe':'')+'.</p>':'')
       +'<div class="actions" style="margin-top:12px">'+(i>0?'<button class="btn" data-act="tag-back">Back</button>':'')+'<button class="btn" data-act="tag-skip">'+((d.mood&&d.en)?'Next':'Skip')+'</button></div>';
   }
   return '<div class="sheet-bg" data-act="close-sheet"></div><div class="sheet pick" role="dialog" aria-label="Tag vibe and energy">'
@@ -1632,6 +1634,7 @@ function viewDecks(){
     +'<input id="dsearch" class="dsearch" type="search" placeholder="Search decks, songs or artists" value="'+esc(ST.dq||'')+'" autocomplete="off" aria-label="Search decks">'+dsortHtml()
     +'<p class="sub">Every deck is a playlist of up to '+DECK_MAX+' songs. The bar shows its genre mix. From '+EXPORT_MIN+' songs a deck is ready to export, and you can keep adding up to '+DECK_MAX+'.</p>'+splitHtml()
     +(function(){var n=untaggedDecks().length;return n?'<button class="btn" style="width:100%;margin:12px 0 0" data-act="tag-open">Tag vibe and energy ('+n+' to do)</button>':''})()
+    +(function(){var m=S.decks.filter(function(d){return !d.en&&!d.ex&&d.ids.length&&energySuggest(d)}).length;return m?'<button class="btn" style="width:100%;margin:8px 0 0" data-act="en-fill">'+(ST.enFill?'Sure? Tap again to fill '+m+' decks':'Fill in suggested energy ('+m+' decks)')+'</button>':''})()
     +(function(){var n=fusePairs().length;return n?'<button class="btn" style="width:100%;margin:12px 0 0" data-act="fuse-open">Fuse similar decks ('+n+(n===1?' pair':' pairs')+')</button>':''})()
     +(act.length?'<ul class="decklist">'+act.map(deckRowHtml).join('')+'</ul>':'<p class="empty" style="margin-top:12px">'+(done.length?'No active decks.':'No decks yet. Make one, then add songs from your cards.')+'</p>')
     +(done.length?'<h3 class="h3 sect">Exported</h3><ul class="decklist">'+done.map(deckRowHtml).join('')+'</ul>':'')
@@ -1658,7 +1661,7 @@ function viewDeck(){
   return '<button class="back" data-act="back-decks">‹ All decks</button>'
     +'<input id="deck-name" class="deckname" type="text" maxlength="40" value="'+esc(d.name)+'" aria-label="Deck name" autocomplete="off">'
     +'<div class="moodrow" role="group" aria-label="Vibe">'+moodPickerHtml(d.mood,'set-mood')+'</div>'
-    +'<div class="moodrow" role="group" aria-label="Energy">'+enPickerHtml(d.en,'set-energy')+'</div>'
+    +'<div class="moodrow" role="group" aria-label="Energy">'+enPickerHtml(d.en,'set-energy',energySuggest(d))+'</div>'+(!d.en&&energySuggest(d)?'<p class="lhint" style="margin:6px 0 0">Suggested energy: '+enName(energySuggest(d))+' (dashed). Tap to use it.</p>':'')
     +'<p class="sub mono" style="margin:8px 0 10px">'+d.ids.length+(d.ids.length===1?' song':' songs')+rtx(d.ids)+'</p>'
     +gbar(d.ids)+(mix?'<p class="mono" style="margin:6px 0 0">'+esc(mix)+'</p>':'')
     +(d.ex?'<p class="syncmsg" style="margin:10px 0 0">Exported '+esc(new Date(d.ex).toLocaleDateString())+'. This deck is archived.</p>':deckFull(d)?'<p class="syncmsg rdy" style="margin:10px 0 0">Full at '+DECK_MAX+' songs. Ready to export.</p>':deckReady(d)?'<p class="syncmsg rdy" style="margin:10px 0 0">Ready to export. Room for '+(DECK_MAX-d.ids.length)+' more.</p>':'')
@@ -2048,13 +2051,22 @@ var REC_MAX=6,REC_MOOD_SPAN=2;
 /* Moods, ordered low to high energy. Each playlist can carry one; tiles sort in this order and wear the colour. */
 /* Each deck has two tags: a vibe (d.mood) and an energy level (d.en: low, mid or high). */
 var MOODS=[{k:'sad',n:'Sad',h:225},{k:'ponderous',n:'Ponderous',h:252},{k:'dreamy',n:'Dreamy',h:285},
-  {k:'angsty',n:'Angsty',h:320},{k:'upbeat',n:'Happy',h:135},{k:'angry',n:'Angry',h:2}];
+  {k:'angsty',n:'Angsty',h:320},{k:'upbeat',n:'Happy',h:135},{k:'dancy',n:'Dancy',h:28},{k:'angry',n:'Angry',h:2}];
 var ENERGIES=[{k:'low',n:'Low',h:205},{k:'mid',n:'Medium',h:50},{k:'high',n:'High',h:8}];
-/* The old energy style moods are retired. A deck that had one keeps it as d.oldmood (a hint) and is untagged again. */
-function normMoods(st){var LEGACY=['chill','dancy','energetic'];(st.decks||[]).forEach(function(k){if(k.mood&&LEGACY.indexOf(k.mood)>=0){k.oldmood=k.mood;delete k.mood}})}
+/* Chill and Energetic are retired (Dancy is a vibe again). A deck that had one keeps it as d.oldmood (a hint) and is untagged again. */
+function normMoods(st){var LEGACY=['chill','energetic'];(st.decks||[]).forEach(function(k){if(k.mood&&LEGACY.indexOf(k.mood)>=0){k.oldmood=k.mood;delete k.mood}if(k.oldmood==='dancy'){if(!k.mood)k.mood='dancy';delete k.oldmood}})}
 function enOf(d){for(var i=0;i<ENERGIES.length;i++)if(ENERGIES[i].k===(d&&d.en))return ENERGIES[i];return null}
-function enPickerHtml(cur,act){
-  return ENERGIES.map(function(m){return '<button type="button" class="mpick'+(cur===m.k?' on':'')+'" data-act="'+act+'" data-en="'+m.k+'" style="--mh:'+m.h+'">'+m.n+'</button>'}).join('');
+/* Suggested energy: the average tempo of the deck's genres (GEN bpm), nudged by its vibe and by an old Chill or Energetic tag. A guess to confirm, not a measurement. */
+var EN_ADJ={sad:-8,dreamy:-10,ponderous:-6,angry:10,upbeat:4,dancy:8,chill:-15,energetic:15};
+function energySuggest(d){
+  var t=0,n=0;d.ids.forEach(function(id){var o=SONGS[id],g=o&&GEN[o.g];if(g&&g.bpm){t+=g.bpm;n++}});
+  if(!n)return '';
+  var sc=t/n+(EN_ADJ[d.mood]||0)+(EN_ADJ[d.oldmood]||0);
+  return sc<112?'low':sc>=125?'high':'mid';
+}
+function enName(k){for(var i=0;i<ENERGIES.length;i++)if(ENERGIES[i].k===k)return ENERGIES[i].n;return ''}
+function enPickerHtml(cur,act,sug){
+  return ENERGIES.map(function(m){return '<button type="button" class="mpick'+(cur===m.k?' on':'')+(!cur&&sug===m.k?' sug':'')+'" data-act="'+act+'" data-en="'+m.k+'" style="--mh:'+m.h+'">'+m.n+'</button>'}).join('');
 }
 function moodOf(d){for(var i=0;i<MOODS.length;i++)if(MOODS[i].k===(d&&d.mood))return MOODS[i];return null}
 function moodRank(d){var m=moodOf(d);return m?MOODS.indexOf(m):99}
@@ -2714,6 +2726,7 @@ document.addEventListener('click',function(e){
       S.roads=roads().filter(function(x){return x.id!==ST.roadId});ST.roadId=null;ST.confirmRoadDel=false;save();render();toast('Roadtrip deleted');break;
     case 'road-csv':{var r4=curRoad();if(r4)shareCsv(deckCsv({ids:roadIds(r4)}),(String(r4.name).replace(/[^A-Za-z0-9 _-]+/g,'').trim()||'roadtrip')+'.csv')}break;
     case 'road-yt':{var r5=curRoad();if(r5){var pt=roadParts(r5).parts[+t.dataset.i];if(pt)window.open(qUrl(pt),'_blank','noopener')}break}
+    case 'en-fill':{if(!ST.enFill){ST.enFill=1;render();setTimeout(function(){if(ST.enFill){ST.enFill=0;render()}},4000);break}ST.enFill=0;var nf=0;S.decks.forEach(function(x){if(!x.en&&!x.ex&&x.ids.length){var g=energySuggest(x);if(g){x.en=g;nf++}}});save();render();toast('Suggested energy set on '+nf+' decks. Change any on its deck screen.');break}
     case 'tag-open':ST.sheet={type:'tag',q:untaggedDecks().map(function(x){return x.id}),i:0,n:0};renderSheet(true);break;
     case 'tag-mood':case 'tag-energy':{var tq=ST.sheet,td=S.decks.find(function(x){return x.id===tq.q[tq.i]});if(td){if(act==='tag-mood')td.mood=t.dataset.mood;else td.en=t.dataset.en;save();if(td.mood&&td.en){sndStop();tq.n++;tq.i++}}renderSheet();break}
     case 'tag-skip':sndStop();ST.sheet.i++;renderSheet();break;
