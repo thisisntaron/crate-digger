@@ -18,21 +18,22 @@ a.sub{color:#B9A9C7;font-size:15px}
    asks the queue server for the queue, then shows one big Open button (a real tap is what hands the link to the YouTube Music app). */
 (function(){
 var KEY='crate-digger-v3',QS_KEY='crate-queue',LISTEN_MIN=20,LISTEN_COOLDOWN=25;
-var MOODS=['sad','ponderous','dreamy','chill','angsty','dancy','upbeat','energetic','angry'];
+var MOODS=['sad','ponderous','dreamy','angsty','upbeat','angry'],ENERGIES=['low','mid','high'];
 var m=document.getElementById('m');
 function show(html){m.innerHTML='<h1>Crate Digger</h1>'+html}
 function esc(x){return String(x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function shuffle(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a}
-var q=new URLSearchParams(location.search),mood=String(q.get('listen')||'any').toLowerCase();
+var q=new URLSearchParams(location.search),mood=String(q.get('listen')||'any').toLowerCase(),en=String(q.get('energy')||'').toLowerCase();
 if(mood!=='any'&&MOODS.indexOf(mood)<0)mood='any';
+if(ENERGIES.indexOf(en)<0)en='';
 var S=null;try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
 if(!S||!S.decks||!S.decks.length){show('<p class="meta">No saved playlists in this browser yet. Open Crate Digger once here first.</p><a class="sub" href="./">Open Crate Digger</a>');return}
 try{history.replaceState(null,'',location.pathname)}catch(e){}
 fetch('data/ytmap.json').then(function(r){return r.ok?r.json():{}}).catch(function(){return {}}).then(function(YT){
   function ytId(id){return String(id).length===11?String(id):(YT[id]&&YT[id][0])||''}
   function ok(d){return d.ids.map(ytId).filter(Boolean)}
-  var decks=S.decks.filter(function(d){return (mood==='any'||d.mood===mood)&&ok(d).length>=LISTEN_MIN});
-  if(!decks.length){show('<p class="meta">No playlist is ready for that mood yet.</p><a class="sub" href="./?tab=listen">Open Listen</a>');return}
+  var decks=S.decks.filter(function(d){return (mood==='any'||d.mood===mood)&&(!en||d.en===en)&&ok(d).length>=LISTEN_MIN});
+  if(!decks.length){show('<p class="meta">No playlist is ready for that vibe and energy yet.</p><a class="sub" href="./?tab=listen">Open Listen</a>');return}
   if(!S.lcool)S.lcool={};if(!S.lroll)S.lroll=0;
   var pool=decks;
   if(mood==='any'){

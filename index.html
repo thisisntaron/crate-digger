@@ -435,7 +435,7 @@ input.deckname{font:800 28px/1.1 var(--font-display);letter-spacing:-.015em;back
 
 <script>
 /* Widget links (?listen=...) go to the lean launcher page instead of loading the whole app. */
-try{if(/[?&]listen=/.test(location.search)&&!/[?&]full=1/.test(location.search)){location.replace('listen.html'+location.search);}}catch(e){}
+try{if(/[?&](listen|energy)=/.test(location.search)&&!/[?&]full=1/.test(location.search)){location.replace('listen.html'+location.search);}}catch(e){}
 </script>
 <script>
 (function(){
@@ -500,7 +500,7 @@ function fresh(){return {seq:0,nid:1,owned:{},packs:[],decks:[],songs:{},seen:{}
 function load(){
   try{
     var raw=localStorage.getItem(KEY);
-    if(raw){var d=JSON.parse(raw);if(d&&d.owned&&d.packs&&d.decks&&d.songs&&d.seen){if(d.moodv!==2){d.decks.forEach(function(k){delete k.mood});(d.roads||[]).forEach(function(r){if(r.cfg)r.cfg.moods={}});d.moodv=2}var u={};d.decks.forEach(function(k){k.ids=k.ids.filter(function(i){if(u[i])return false;u[i]=1;return true})});d.hold=d.hold||[];d.opened=d.opened||0;return d}}
+    if(raw){var d=JSON.parse(raw);if(d&&d.owned&&d.packs&&d.decks&&d.songs&&d.seen){if(d.moodv!==2){d.decks.forEach(function(k){delete k.mood});(d.roads||[]).forEach(function(r){if(r.cfg)r.cfg.moods={}});d.moodv=2}var u={};d.decks.forEach(function(k){k.ids=k.ids.filter(function(i){if(u[i])return false;u[i]=1;return true})});d.hold=d.hold||[];d.opened=d.opened||0;normMoods(d);return d}}
   }catch(e){}
   return null;
 }
@@ -1186,6 +1186,7 @@ function applyRemote(j){
   var st;try{st=JSON.parse(j.data)}catch(e){toast('The cloud save could not be read');return false}
   if(!validState(st)){toast('The cloud save could not be read');return false}
   var u={};st.decks.forEach(function(k){k.ids=k.ids.filter(function(i){if(u[i])return false;u[i]=1;return true})});
+  normMoods(st);
   CLOUD.applying=true;
   sndStop();ST.open=null;ST.radial=null;ST.rq='';ST.rmood=null;ST.deckId=null;ST.roadId=null;ST.sheet=null;
   S=st;SONGS=S.songs;artCache={};planCache={};
@@ -1353,7 +1354,7 @@ function splitDecks(){
   bigDecks().forEach(function(d){
     var base=(d.name||'Deck').replace(/\s+Pt \d+$/,''),i=S.decks.indexOf(d),parts=splitByArtist(d.ids);
     d.ids=parts[0];d.name=base+' Pt 1';delete d.ex;n++;all.push(d.id);
-    for(var part=1;part<parts.length;part++){made++;var nd={id:S.nid++,name:base+' Pt '+(part+1),ids:parts[part],mood:d.mood};all.push(nd.id);S.decks.splice(i+part,0,nd)}
+    for(var part=1;part<parts.length;part++){made++;var nd={id:S.nid++,name:base+' Pt '+(part+1),ids:parts[part],mood:d.mood,en:d.en};all.push(nd.id);S.decks.splice(i+part,0,nd)}
   });
   save();return {n:n,made:made,ids:all};
 }
@@ -1362,7 +1363,7 @@ function splitOne(d){
   var base=(d.name||'Deck').replace(/\s+Pt \d+$/,''),i=S.decks.indexOf(d),parts=splitByArtist(d.ids);
   if(parts.length<2)return [];
   d.ids=parts[0];d.name=base+' Pt 1';delete d.ex;var out=[d.id];
-  for(var p=1;p<parts.length;p++){var nd={id:S.nid++,name:base+' Pt '+(p+1),ids:parts[p],mood:d.mood};out.push(nd.id);S.decks.splice(i+p,0,nd)}
+  for(var p=1;p<parts.length;p++){var nd={id:S.nid++,name:base+' Pt '+(p+1),ids:parts[p],mood:d.mood,en:d.en};out.push(nd.id);S.decks.splice(i+p,0,nd)}
   save();return out;
 }
 
@@ -1422,7 +1423,7 @@ function fuseDecks(aid,bid,name){
   var a=S.decks.find(function(x){return x.id===aid}),b=S.decks.find(function(x){return x.id===bid});
   if(!a||!b||a===b)return null;
   b.ids.forEach(function(id){if(a.ids.indexOf(id)<0)a.ids.push(id)});
-  a.name=name;delete a.ex;if(!a.mood&&b.mood)a.mood=b.mood;
+  a.name=name;delete a.ex;if(!a.mood&&b.mood)a.mood=b.mood;if(!a.en&&b.en)a.en=b.en;
   S.decks=S.decks.filter(function(x){return x!==b});
   save();return a;
 }
@@ -1581,25 +1582,27 @@ function viewRoad(){
     +'<details style="margin-top:14px"><summary class="mono" style="cursor:pointer">Show all '+ids.length+' songs</summary><ul class="decklist">'+songs+'</ul></details>';
 }
 /* ---------- quick mood tagging ---------- */
-function untaggedDecks(){return S.decks.filter(function(d){return !d.mood&&!d.ex&&d.ids.length})}
+function untaggedDecks(){return S.decks.filter(function(d){return (!d.mood||!d.en)&&!d.ex&&d.ids.length})}
 function tagSheetHtml(){
-  var sh=ST.sheet,q=sh.q||[],i=sh.i,body='',title='Tag moods';
+  var sh=ST.sheet,q=sh.q||[],i=sh.i,body='',title='Tag vibe and energy';
   var d=S.decks.find(function(x){return x.id===q[i]});
   if(i>=q.length||!d){
     body='<p class="sub" style="margin:0 0 12px">All done. '+(sh.n||0)+(sh.n===1?' deck':' decks')+' tagged'+(untaggedDecks().length?', '+untaggedDecks().length+' skipped.':'.')+'</p>'
       +'<button class="btn primary" style="width:100%" data-act="close-sheet">Close</button>';
   }else{
-    title='Tag moods · '+(i+1)+' of '+q.length;
+    title='Tag vibe and energy · '+(i+1)+' of '+q.length;
     var rows=d.ids.slice(0,5).map(function(id){var o=SONGS[id];if(!o)return '';
       return '<li class="trk" data-id="'+id+'" style="--gh:'+GEN[o.g].h+'"><button class="thumbbtn" data-act="row-play" data-id="'+id+'" aria-label="Play preview of '+esc(o.t)+'">'+thumb(id)+'</button>'
         +'<span class="tt"><b>'+esc(o.t)+'</b><span>'+esc(o.a)+' · '+esc(o.g)+'</span></span></li>'}).join('');
     body='<h3 class="h3" style="margin:0 0 4px">'+esc(d.name||'Untitled deck')+'</h3>'
       +'<p class="sub mono" style="margin:0 0 8px">'+d.ids.length+(d.ids.length===1?' song':' songs')+(d.ids.length>5?', showing 5':'')+'</p>'
       +'<ul class="decklist tagsongs">'+rows+'</ul>'
-      +'<div class="moodrow" role="group" aria-label="Pick a mood">'+moodPickerHtml('','tag-mood')+'</div>'
-      +'<div class="actions" style="margin-top:12px">'+(i>0?'<button class="btn" data-act="tag-back">Back</button>':'')+'<button class="btn" data-act="tag-skip">Skip</button></div>';
+      +(d.oldmood?'<p class="lhint" style="margin:8px 0 0">Was tagged '+esc(d.oldmood)+' before.</p>':'')
+      +'<div class="moodrow" role="group" aria-label="Pick a vibe">'+moodPickerHtml(d.mood||'','tag-mood')+'</div>'
+      +'<div class="moodrow" role="group" aria-label="Pick an energy level">'+enPickerHtml(d.en||'','tag-energy')+'</div>'
+      +'<div class="actions" style="margin-top:12px">'+(i>0?'<button class="btn" data-act="tag-back">Back</button>':'')+'<button class="btn" data-act="tag-skip">'+((d.mood&&d.en)?'Next':'Skip')+'</button></div>';
   }
-  return '<div class="sheet-bg" data-act="close-sheet"></div><div class="sheet pick" role="dialog" aria-label="Tag moods">'
+  return '<div class="sheet-bg" data-act="close-sheet"></div><div class="sheet pick" role="dialog" aria-label="Tag vibe and energy">'
     +'<div class="sheet-head"><h3 class="h3">'+title+'</h3><button class="btn" data-act="close-sheet">Close</button></div>'+body+'</div>';
 }
 var DSORTS=[['ready','Ready first'],['most','Most songs'],['fewest','Fewest songs'],['az','Name A to Z'],['za','Name Z to A'],['mup','Mood, low to high'],['mdown','Mood, high to low'],['new','Newest'],['old','Oldest']];
@@ -1628,7 +1631,7 @@ function viewDecks(){
   return '<div class="row-head"><h2 class="h2">Decks</h2><button class="btn primary" data-act="new-deck">New deck</button></div>'
     +'<input id="dsearch" class="dsearch" type="search" placeholder="Search decks, songs or artists" value="'+esc(ST.dq||'')+'" autocomplete="off" aria-label="Search decks">'+dsortHtml()
     +'<p class="sub">Every deck is a playlist of up to '+DECK_MAX+' songs. The bar shows its genre mix. From '+EXPORT_MIN+' songs a deck is ready to export, and you can keep adding up to '+DECK_MAX+'.</p>'+splitHtml()
-    +(function(){var n=untaggedDecks().length;return n?'<button class="btn" style="width:100%;margin:12px 0 0" data-act="tag-open">Tag moods ('+n+' without one)</button>':''})()
+    +(function(){var n=untaggedDecks().length;return n?'<button class="btn" style="width:100%;margin:12px 0 0" data-act="tag-open">Tag vibe and energy ('+n+' to do)</button>':''})()
     +(function(){var n=fusePairs().length;return n?'<button class="btn" style="width:100%;margin:12px 0 0" data-act="fuse-open">Fuse similar decks ('+n+(n===1?' pair':' pairs')+')</button>':''})()
     +(act.length?'<ul class="decklist">'+act.map(deckRowHtml).join('')+'</ul>':'<p class="empty" style="margin-top:12px">'+(done.length?'No active decks.':'No decks yet. Make one, then add songs from your cards.')+'</p>')
     +(done.length?'<h3 class="h3 sect">Exported</h3><ul class="decklist">'+done.map(deckRowHtml).join('')+'</ul>':'')
@@ -1654,7 +1657,8 @@ function viewDeck(){
   }).join('');
   return '<button class="back" data-act="back-decks">‹ All decks</button>'
     +'<input id="deck-name" class="deckname" type="text" maxlength="40" value="'+esc(d.name)+'" aria-label="Deck name" autocomplete="off">'
-    +'<div class="moodrow" role="group" aria-label="Mood">'+moodPickerHtml(d.mood,'set-mood')+'</div>'
+    +'<div class="moodrow" role="group" aria-label="Vibe">'+moodPickerHtml(d.mood,'set-mood')+'</div>'
+    +'<div class="moodrow" role="group" aria-label="Energy">'+enPickerHtml(d.en,'set-energy')+'</div>'
     +'<p class="sub mono" style="margin:8px 0 10px">'+d.ids.length+(d.ids.length===1?' song':' songs')+rtx(d.ids)+'</p>'
     +gbar(d.ids)+(mix?'<p class="mono" style="margin:6px 0 0">'+esc(mix)+'</p>':'')
     +(d.ex?'<p class="syncmsg" style="margin:10px 0 0">Exported '+esc(new Date(d.ex).toLocaleDateString())+'. This deck is archived.</p>':deckFull(d)?'<p class="syncmsg rdy" style="margin:10px 0 0">Full at '+DECK_MAX+' songs. Ready to export.</p>':deckReady(d)?'<p class="syncmsg rdy" style="margin:10px 0 0">Ready to export. Room for '+(DECK_MAX-d.ids.length)+' more.</p>':'')
@@ -1751,8 +1755,9 @@ function qlinkHtml(){
 }
 /* ---------- listen: pick a mood, get a few playlists, play one shuffled in YouTube ---------- */
 var LISTEN_MIN=20,LISTEN_COOLDOWN=25;
-function listenDecks(mood){
-  return S.decks.filter(function(d){return (mood==='any'||d.mood===mood)&&ytSplit(d).ok.length>=LISTEN_MIN});
+function listenDecks(mood,en){
+  if(en===undefined)en=ST.len||'';
+  return S.decks.filter(function(d){return (mood==='any'||d.mood===mood)&&(!en||d.en===en)&&ytSplit(d).ok.length>=LISTEN_MIN});
 }
 function shuffleArr(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a}
 /* Playlist cooldown: a playlist you played from the Listen tab sits out the next LISTEN_COOLDOWN "Any mood" rolls.
@@ -1760,8 +1765,8 @@ function shuffleArr(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floo
    If fewer than three playlists are left, the ones played longest ago come back early so there is always something to pick. */
 function lcool(){if(!S.lcool)S.lcool={};if(!S.lroll)S.lroll=0;return S.lcool}
 function listenResting(r){var c=lcool();return S.decks.filter(function(d){return c[d.id]!=null&&r-c[d.id]<=LISTEN_COOLDOWN})}
-function listenPool(mood,r){
-  var pool=listenDecks(mood);
+function listenPool(mood,r,en){
+  var pool=listenDecks(mood,en);
   if(mood!=='any')return pool;
   var c=lcool(),rest=listenResting(r).map(function(d){return d.id});
   var ok=pool.filter(function(d){return rest.indexOf(d.id)<0});
@@ -1803,14 +1808,15 @@ function listenCard(d){
 }
 function viewListen(){
   if(ST.roadId)return viewRoad();
-  var tiles=[{k:'any',n:'Any mood',h:215}].concat(MOODS).map(function(m){
+  var tiles=[{k:'any',n:'Any vibe',h:215}].concat(MOODS).map(function(m){
     var n=listenDecks(m.k).length;
     return '<button class="ltile'+(ST.lmood===m.k?' on':'')+'" style="--mh:'+m.h+'" data-act="l-mood" data-mood="'+m.k+'"'+(n?'':' disabled')+'><b>'+m.n+'</b><span>'+n+(n===1?' playlist':' playlists')+'</span></button>';
   }).join('');
-  var out='<div class="row-head"><h2 class="h2">Listen</h2></div><p class="lhint">Pick a mood and I will offer a few playlists. Play opens the songs already shuffled.</p><p class="lhint">Open in: <button class="btn" data-act="l-opener">'+(openerMusic()?(qsCfg()?'YouTube Music (your server)':'YouTube Music'):'YouTube')+'</button> (tap to switch)</p>'+qlinkHtml()+'<div class="lgrid">'+tiles+'</div>';
+  var etiles=ENERGIES.map(function(e){var n=listenDecks(ST.lmood||'any',e.k).length;return '<button type="button" class="mpick'+(ST.len===e.k?' on':'')+'" data-act="l-energy" data-en="'+e.k+'" style="--mh:'+e.h+'"'+(n?'':' disabled')+'>'+e.n+' ('+n+')</button>'}).join('');
+  var out='<div class="row-head"><h2 class="h2">Listen</h2></div><p class="lhint">Pick a vibe, then an energy level if you want one, and I will offer a few playlists. Play opens the songs already shuffled.</p><p class="lhint">Open in: <button class="btn" data-act="l-opener">'+(openerMusic()?(qsCfg()?'YouTube Music (your server)':'YouTube Music'):'YouTube')+'</button> (tap to switch)</p>'+qlinkHtml()+'<div class="lgrid">'+tiles+'</div><p class="lhint" style="margin:12px 0 0">Energy</p><div class="moodrow" role="group" aria-label="Energy">'+etiles+'</div>';
   if(ST.lmood){
     var ds=(ST.lpick||[]).map(function(id){return S.decks.find(function(d){return d.id===id})}).filter(Boolean);
-    if(!ds.length)out+='<p class="empty">No playlists with this mood have '+LISTEN_MIN+' playable songs yet.</p>';
+    if(!ds.length)out+='<p class="empty">No playlists with this vibe and energy have '+LISTEN_MIN+' playable songs yet.</p>';
     else out+='<div class="lpicks">'+ds.map(listenCard).join('')+'</div>'
       +(listenPool(ST.lmood,S.lroll||0).length>ds.length?'<button class="btn" style="width:100%;margin-top:12px" data-act="l-more">Show other choices</button>':'')
       +(ST.lmood==='any'&&listenResting(S.lroll||0).length?'<p class="lhint">'+listenResting(S.lroll||0).length+(listenResting(S.lroll||0).length===1?' playlist you played is':' playlists you played are')+' resting for up to '+LISTEN_COOLDOWN+' rolls.</p>':'');
@@ -2040,11 +2046,19 @@ function artistKeys(a){return String(a||'').toLowerCase().split(/\s*(?:,|&|\+|\b
 /* Recommended decks for a song: same artist already in the deck ranks highest, then the deck's share of the song's genre (40%+, never "Other"). Top REC_MAX (6), empty decks skipped. */
 var REC_MAX=6,REC_MOOD_SPAN=2;
 /* Moods, ordered low to high energy. Each playlist can carry one; tiles sort in this order and wear the colour. */
-var MOODS=[{k:'sad',n:'Sad',h:225},{k:'ponderous',n:'Ponderous',h:252},{k:'dreamy',n:'Dreamy',h:285},{k:'chill',n:'Chill',h:188},
-  {k:'angsty',n:'Angsty',h:320},{k:'dancy',n:'Dancy',h:50},{k:'upbeat',n:'Upbeat',h:135},{k:'energetic',n:'Energetic',h:24},{k:'angry',n:'Angry',h:2}];
+/* Each deck has two tags: a vibe (d.mood) and an energy level (d.en: low, mid or high). */
+var MOODS=[{k:'sad',n:'Sad',h:225},{k:'ponderous',n:'Ponderous',h:252},{k:'dreamy',n:'Dreamy',h:285},
+  {k:'angsty',n:'Angsty',h:320},{k:'upbeat',n:'Happy',h:135},{k:'angry',n:'Angry',h:2}];
+var ENERGIES=[{k:'low',n:'Low',h:205},{k:'mid',n:'Medium',h:50},{k:'high',n:'High',h:8}];
+/* The old energy style moods are retired. A deck that had one keeps it as d.oldmood (a hint) and is untagged again. */
+function normMoods(st){var LEGACY=['chill','dancy','energetic'];(st.decks||[]).forEach(function(k){if(k.mood&&LEGACY.indexOf(k.mood)>=0){k.oldmood=k.mood;delete k.mood}})}
+function enOf(d){for(var i=0;i<ENERGIES.length;i++)if(ENERGIES[i].k===(d&&d.en))return ENERGIES[i];return null}
+function enPickerHtml(cur,act){
+  return ENERGIES.map(function(m){return '<button type="button" class="mpick'+(cur===m.k?' on':'')+'" data-act="'+act+'" data-en="'+m.k+'" style="--mh:'+m.h+'">'+m.n+'</button>'}).join('');
+}
 function moodOf(d){for(var i=0;i<MOODS.length;i++)if(MOODS[i].k===(d&&d.mood))return MOODS[i];return null}
 function moodRank(d){var m=moodOf(d);return m?MOODS.indexOf(m):99}
-function moodChip(d){var m=moodOf(d);return m?'<span class="mchip" style="--mh:'+m.h+'">'+m.n+'</span>':''}
+function moodChip(d){var m=moodOf(d),e=enOf(d);return (m?'<span class="mchip" style="--mh:'+m.h+'">'+m.n+'</span>':'')+(e?'<span class="mchip" style="--mh:'+e.h+'">'+e.n+'</span>':'')}
 function moodPickerHtml(cur,act){
   return MOODS.map(function(m){return '<button type="button" class="mpick'+(cur===m.k?' on':'')+'" data-act="'+act+'" data-mood="'+m.k+'" style="--mh:'+m.h+'">'+m.n+'</button>'}).join('');
 }
@@ -2114,7 +2128,7 @@ function deckGenres(d){
 }
 function ringHtml(id){
   var items=[];
-  S.decks.filter(deckOpen).forEach(function(d){items.push({k:'deck',id:d.id,r:moodRank(d),m:moodOf(d),s:((d.name||'')+' '+(moodOf(d)?moodOf(d).n:'')+' '+d.ids.map(function(x){return SONGS[x]?SONGS[x].a:''}).join(' ')).toLowerCase(),label:d.name||'Untitled deck',on:d.ids.indexOf(id)>=0,n:d.ids.length,last:d.ids.slice(-2).reverse().map(function(x){return SONGS[x]?SONGS[x].t:''}).filter(Boolean),ti:d.ids.map(function(x){return SONGS[x]?SONGS[x].t:''}).filter(Boolean).join('\u001f'),ge:deckGenres(d)})});
+  S.decks.filter(deckOpen).forEach(function(d){items.push({k:'deck',id:d.id,r:moodRank(d),m:moodOf(d),s:((d.name||'')+' '+(moodOf(d)?moodOf(d).n:'')+' '+(enOf(d)?enOf(d).n+' energy':'')+' '+d.ids.map(function(x){return SONGS[x]?SONGS[x].a:''}).join(' ')).toLowerCase(),label:d.name||'Untitled deck',on:d.ids.indexOf(id)>=0,n:d.ids.length,last:d.ids.slice(-2).reverse().map(function(x){return SONGS[x]?SONGS[x].t:''}).filter(Boolean),ti:d.ids.map(function(x){return SONGS[x]?SONGS[x].t:''}).filter(Boolean).join('\u001f'),ge:deckGenres(d)})});
   var sl=(typeof ST.rmood==='number')?ST.rmood:null;
   /* slider on: the chosen mood's decks come first (right after Recommended), then the nearest moods, untagged last */
   function dist(it){return sl===null?0:(it.m?Math.abs(it.r-sl):99)}
@@ -2626,6 +2640,7 @@ document.addEventListener('click',function(e){
       break;
     case 'newdeck-ok':makeNamedDeck();break;
     case 'newdeck-mood':{var np=document.getElementById('namepanel');if(np){np.dataset.mood=(np.dataset.mood===t.dataset.mood)?'':t.dataset.mood;np.querySelectorAll('.mpick').forEach(function(x){x.classList.toggle('on',x.dataset.mood===np.dataset.mood)})}break}
+    case 'set-energy':{d=curDeck();if(d){d.en=(d.en===t.dataset.en)?undefined:t.dataset.en;if(!d.en)delete d.en;save();render()}break}
     case 'set-mood':{d=curDeck();if(d){d.mood=(d.mood===t.dataset.mood)?undefined:t.dataset.mood;if(!d.mood)delete d.mood;save();render()}break}
     case 'newdeck-cancel':closeNamePanel();
       break;
@@ -2700,7 +2715,7 @@ document.addEventListener('click',function(e){
     case 'road-csv':{var r4=curRoad();if(r4)shareCsv(deckCsv({ids:roadIds(r4)}),(String(r4.name).replace(/[^A-Za-z0-9 _-]+/g,'').trim()||'roadtrip')+'.csv')}break;
     case 'road-yt':{var r5=curRoad();if(r5){var pt=roadParts(r5).parts[+t.dataset.i];if(pt)window.open(qUrl(pt),'_blank','noopener')}break}
     case 'tag-open':ST.sheet={type:'tag',q:untaggedDecks().map(function(x){return x.id}),i:0,n:0};renderSheet(true);break;
-    case 'tag-mood':{sndStop();var tq=ST.sheet,td=S.decks.find(function(x){return x.id===tq.q[tq.i]});if(td){td.mood=t.dataset.mood;save();tq.n++}tq.i++;renderSheet();break}
+    case 'tag-mood':case 'tag-energy':{var tq=ST.sheet,td=S.decks.find(function(x){return x.id===tq.q[tq.i]});if(td){if(act==='tag-mood')td.mood=t.dataset.mood;else td.en=t.dataset.en;save();if(td.mood&&td.en){sndStop();tq.n++;tq.i++}}renderSheet();break}
     case 'tag-skip':sndStop();ST.sheet.i++;renderSheet();break;
     case 'tag-back':sndStop();if(ST.sheet.i>0)ST.sheet.i--;renderSheet();break;
     case 'row-play':rowPlay(sid);break;
@@ -2733,6 +2748,7 @@ document.addEventListener('click',function(e){
       break;
     case 'copy':copyDeck();break;
     case 'export':ST.sheet={type:'export'};renderSheet(true);break;
+    case 'l-energy':ST.len=(ST.len===t.dataset.en)?'':t.dataset.en;if(!ST.lmood)ST.lmood='any';ST.lseen=[];listenPick();render();break;
     case 'l-mood':ST.lmood=t.dataset.mood;ST.lseen=[];listenPick();render();var lp=document.querySelector('.lpicks');if(lp)lp.scrollIntoView({block:'nearest',behavior:'smooth'});break;
     case 'rm-off':{ST.rmood=null;var rc2=curCardId();if(rc2)fillRing(rc2,false);break}
     case 'l-more':listenPick();render();break;
@@ -2801,16 +2817,18 @@ function deepLink(){
     try{q.delete('tab');var q0=q.toString();history.replaceState(null,'',location.pathname+(q0?'?'+q0:'')+location.hash)}catch(e){}
     ST.tab='listen';ST.roadId=null;return null;
   }
-  var m=q.get('listen');if(m===null)return null;
+  var m=q.get('listen');if(m===null&&q.get('energy')!==null)m='any';
+  if(m===null)return null;
   var auto=false;   /* &auto=1 is ignored: a redirect lands in the browser's web player, only a tap opens the YouTube Music app */
-  try{q.delete('listen');q.delete('auto');var qs=q.toString();history.replaceState(null,'',location.pathname+(qs?'?'+qs:'')+location.hash)}catch(e){}
+  try{q.delete('listen');q.delete('auto');q.delete('energy');var qs=q.toString();history.replaceState(null,'',location.pathname+(qs?'?'+qs:'')+location.hash)}catch(e){}
   m=String(m||'any').toLowerCase();
   if(m!=='any'&&!MOODS.some(function(x){return x.k===m}))m='any';
-  return {mood:m,auto:auto};
+  var en=String(q.get('energy')||'').toLowerCase();if(!ENERGIES.some(function(x){return x.k===en}))en='';
+  return {mood:m,en:en,auto:auto};
 }
 function runDeepLink(dl){
-  ST.tab='listen';ST.lmood=dl.mood;ST.roadId=null;
-  var r=listenRoll(dl.mood),pool=listenPool(dl.mood,r);
+  ST.tab='listen';ST.lmood=dl.mood;ST.len=dl.en;ST.roadId=null;
+  var r=listenRoll(dl.mood),pool=listenPool(dl.mood,r,dl.en);
   if(!pool.length){render();toast('No playlist ready for that mood yet (a playlist needs '+LISTEN_MIN+' songs that match YouTube).');return}
   var d=pool[Math.floor(Math.random()*pool.length)];
   lcool();S.lcool[d.id]=S.lroll;save();
