@@ -43,6 +43,13 @@ fetch('data/ytmap.json').then(function(r){return r.ok?r.json():{}}).catch(functi
     pool=decks.filter(function(d){return !rest(d)});
     if(pool.length<3){var back=decks.filter(rest).sort(function(a,b){return c[a.id]-c[b.id]});pool=pool.concat(back.slice(0,3-pool.length))}
   }
+  /* Any vibe: pick a vibe first (each vibe equally likely), then a playlist from it, so a big vibe like Angsty cannot dominate */
+  if(mood==='any'){
+    var g={},ks=[];
+    pool.forEach(function(x){var k=(x.mood==='angry'?'angsty':x.mood)||'';if(!g[k]){g[k]=[];ks.push(k)}g[k].push(x)});
+    var gk=g[ks[Math.floor(Math.random()*ks.length)]];
+    pool=gk;
+  }
   var d=pool[Math.floor(Math.random()*pool.length)],nm=d.name||'Untitled deck';
   S.lcool[d.id]=S.lroll;
   /* write back only the two cooldown fields, on top of whatever the app saved last */

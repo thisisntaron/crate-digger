@@ -2844,6 +2844,10 @@ function runDeepLink(dl){
   ST.tab='listen';ST.lmood=dl.mood;ST.len=dl.en;ST.roadId=null;
   var r=listenRoll(dl.mood),pool=listenPool(dl.mood,r,dl.en);
   if(!pool.length){render();toast('No playlist ready for that mood yet (a playlist needs '+LISTEN_MIN+' songs that match YouTube).');return}
+  if(dl.mood==='any'){/* each vibe equally likely, then a playlist from it, so a big vibe cannot dominate */
+    var g={},ks=[];pool.forEach(function(x){var k=x.mood||'';if(!g[k]){g[k]=[];ks.push(k)}g[k].push(x)});
+    pool=g[ks[Math.floor(Math.random()*ks.length)]];
+  }
   var d=pool[Math.floor(Math.random()*pool.length)];
   lcool();S.lcool[d.id]=S.lroll;save();
   ST.lpick=[d.id];ST.lseen=[d.id];render();
