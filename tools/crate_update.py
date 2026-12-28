@@ -7,7 +7,7 @@ itself, so you never have to save those again.
 Run from Terminal:
   cd ~/Downloads
   python3 crate_update.py                 everything: new YouTube songs, then the next 300 Spotify songs
-  python3 crate_update.py songs           only the YouTube list (genres, art, clips)
+  python3 crate_update.py songs           only the YouTube list (genres, art, clips) and the duplicate check
   python3 crate_update.py spotify         only the next 300 Spotify songs
   python3 crate_update.py spotify 600     only the next 600 Spotify songs
   python3 crate_update.py all 150         everything, with 150 Spotify songs
@@ -25,8 +25,8 @@ BASE = "https://thisisntaron.github.io/crate-digger/tools/"
 CSV_URL = ("https://docs.google.com/spreadsheets/d/e/2PACX-1vTpAbQo86ASNj3YvSTYo-3nDC2epbO2iboE0D3GSpOLHQStVAIv8OGuILUe9ZHTjHl7EUjBt_JO-ENm/"
            "pub?gid=0&single=true&output=csv")
 CSV_PATH = os.path.join(DL, "Song list.csv")
-HELPERS = ["genre_lookup.py", "crate_extras.py", "previews_lookup.py", "spotify_enrich.py"]
-OUTPUTS = ["song-genres.csv", "crate-art.json", "crate-previews.json", "crate-spotify.json"]
+HELPERS = ["genre_lookup.py", "crate_extras.py", "previews_lookup.py", "spotify_enrich.py", "dupe_check.py"]
+OUTPUTS = ["song-genres.csv", "crate-art.json", "crate-previews.json", "crate-spotify.json", "crate-dupes.txt"]
 
 
 def fetch(url, dest):
@@ -77,6 +77,7 @@ def main(argv):
                              ("crate_extras.py", "Album art and tempo"),
                              ("previews_lookup.py", "30 second clips")):
                 results.append((label, run(label, [os.path.join(TOOLS, h), CSV_PATH])))
+            results.append(("Duplicate check (report only)", run("Duplicate check (report only, nothing is changed)", [os.path.join(TOOLS, "dupe_check.py"), CSV_PATH])))
         if mode in ("all", "spotify"):
             results.append(("Spotify batch", run("Spotify songs: next " + n_sp, [os.path.join(TOOLS, "spotify_enrich.py"), n_sp])))
     except KeyboardInterrupt:

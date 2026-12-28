@@ -231,6 +231,8 @@ On the Mac, double-click `run-update-songs.command` in Downloads (section 7.2). 
 Last.fm tag calls now need a paid Pro key (error 33, December 2026), so new tags come from `tools/genre_free.py` (MusicBrainz, exact name match only; low hit rate on obscure bands). The other route is a neighbor vote: guess an artist's genre from the genres of its similar artists in `data/similar.json` (leave-one-out accuracy about 74% against 46% for always guessing Indie rock; only artists with at least 1.0 of vote weight and a 50% share are guessed). Guesses are shown to Aaron before anything is applied. On 2026-12-09 this placed 67 songs; about 244 obscure one-song Spotify tracks are still "Other" and get labelled while listening.
 
 ### 6.5 Duplicates
+Two checks, both report only. `tools/dupe_check.py` runs at the end of `crate_update.py all` and `songs` (also standalone: `python3 dupe_check.py "Song list.csv"`), writes `crate-dupes.txt` to Downloads and lists each group with where every copy lives. The app has the same check on the More tab ("Possible duplicates", `dupGroups` in `index.html`): per group, Junk a copy (leaves decks and unopened packs, restorable from Junk) or Keep both (stored in `S.dupeok`). Both match on normalised title plus first artist, ignoring "- Topic", remaster, mono, stereo, version, edit, deluxe, bonus, explicit and feat brackets; Live versions are not matched.
+
 A song can exist as a sheet row and as a Spotify entry. Dedupe by normalised title plus first artist (strip "- Topic", brackets, "remaster"). Keep the sheet row, remove the Spotify entry from `data/spotify.json` and `data/ytmap.json`, copy its Apple clip into that row's `p` in `data/art.json`. Same song twice inside the sheet (for example "No Surprises" and "No Surprises (Remastered)"): ask before deleting a row.
 
 ### 6.6 Removing songs
@@ -338,6 +340,7 @@ These are Aaron's standing preferences for how the work is done:
 
 ## 12. Changelog (high level)
 
+* Duplicate check (More tab review list, `tools/dupe_check.py` in the update run).
 * Angry merged into Angsty; Any vibe picks the vibe first; sort screen Recommended bar is now energy chips plus a vibe slider, energy first.
 * Core app: packs, sort, decks, one deck per song, synth previews, Apple clips, YouTube snippets.
 * Backup, cloud sync (single and multi user), library sync, More tab.

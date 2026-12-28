@@ -357,6 +357,10 @@ input.deckname{font:800 28px/1.1 var(--font-display);letter-spacing:-.015em;back
 .rmood::-moz-range-track{height:10px;border-radius:99px;background:var(--trk,linear-gradient(90deg,hsl(205 55% 40%),hsl(50 65% 45%),hsl(8 65% 45%)))}
 .rmood::-webkit-slider-thumb{-webkit-appearance:none;width:32px;height:32px;margin-top:-11px;border-radius:50%;border:3px solid #fff;background:hsl(var(--mh) 65% 55%);box-shadow:0 1px 6px rgba(0,0,0,.5)}
 .rmood::-moz-range-thumb{width:26px;height:26px;border-radius:50%;border:3px solid #fff;background:hsl(var(--mh) 65% 55%);box-shadow:0 1px 6px rgba(0,0,0,.5)}
+.dupl .dupgrp{list-style:none;border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:10px}
+.dupgh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.dupl .tt span{white-space:normal}
+.dupgh b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rmens{display:flex;gap:4px;margin-left:auto}
 .rmen{border:1.5px solid hsl(var(--eh) 55% 45%);background:transparent;color:hsl(var(--eh) 80% 72%);border-radius:99px;font:700 11px/1 var(--font-mono);letter-spacing:.04em;padding:6px 9px;min-height:28px;white-space:nowrap}
 .rmen.on{background:hsl(var(--eh) 65% 55%);border-color:hsl(var(--eh) 65% 55%);color:#111}
@@ -984,7 +988,7 @@ function spotBox(){
 function viewMore(){
   return '<h2 class="h2">More</h2>'
     +'<p class="sub">Library sync, backups and reset.</p>'
-    +cloudBox()+qsBox()+junkBox()+syncBox()+backupBox()
+    +cloudBox()+qsBox()+dupeBox()+junkBox()+syncBox()+backupBox()
     +'<div><button class="linkbtn" data-act="reset">'+(ST.confirmReset?'Tap again to clear all cards, decks and packs on this device':'Start over on this device')+'</button></div>';
 }
 function ago(ms){
@@ -1864,6 +1868,45 @@ function junkBox(){
     +(n?'<div class="row"><button class="btn" data-act="junk-open">View junk</button></div>':'')+'</div>';
 }
 
+/* ---------- possible duplicates (report only: nothing is removed until you tap Junk) ---------- */
+function dupTitle(t){
+  t=String(t||'').replace(/[\(\[][^\)\]]*(?:remaster|mono|stereo|version|edit|deluxe|bonus|explicit|feat|ft\.|with )[^\)\]]*[\)\]]/gi,' ')
+    .replace(/\s+-\s+[^-]*(?:remaster|mono|stereo|version|radio edit|single|feat)[^-]*$/i,'');
+  return simNorm(t);
+}
+function dupGroups(){
+  var g={};
+  Object.keys(SONGS).forEach(function(id){
+    if(S.junk&&S.junk[id])return;
+    var o=SONGS[id],a=artistKeys(String(o.a||'').replace(/\s*-\s*topic$/i,''))[0],t=dupTitle(o.t);
+    if(!a||!t)return;
+    var k=t+'|'+simNorm(a);(g[k]=g[k]||[]).push(id)});
+  return Object.keys(g).filter(function(k){return g[k].length>1&&!(S.dupeok&&S.dupeok[k])}).map(function(k){return {k:k,ids:g[k]}});
+}
+function dupWhere(id){
+  var d=deckOf(id);if(d)return 'in '+d.name;
+  if(S.packs.some(function(p){return p.ids.indexOf(id)>=0}))return 'in a pack, not opened yet';
+  return S.owned[id]?'in your cards, not in a deck':'not in your cards';
+}
+function dupeBox(){
+  var n=dupGroups().length;
+  return '<div class="sync"><b>Possible duplicates</b><p class="syncmsg">'+(n?n+(n===1?' song appears':' songs appear')+' more than once (same title and artist).':'No duplicates found.')+'</p>'
+    +(n?'<div class="row"><button class="btn" data-act="dupe-open">Review</button></div>':'')+'</div>';
+}
+function dupeSheetHtml(){
+  var gs=dupGroups();
+  var rows=gs.map(function(gr){
+    return '<li class="dupgrp"><div class="dupgh"><b>'+esc(SONGS[gr.ids[0]].t)+'</b><button class="btn" data-act="dupe-ok" data-k="'+esc(gr.k)+'">Keep both</button></div>'
+      +gr.ids.map(function(id){var s=SONGS[id];
+        return '<div class="arow" data-id="'+id+'">'+thumb(id)+'<span class="tt"><b>'+esc(s.t)+'</b><span>'+esc(s.a)+' · '+(isSpot(id)?'Spotify':'Sheet')+' · '+esc(dupWhere(id))+'</span></span>'
+          +'<span class="mv"><button class="btn danger" data-act="dupe-junk" data-id="'+id+'" aria-label="Junk this copy">Junk</button></span></div>'}).join('')+'</li>';
+  }).join('');
+  return '<div class="sheet-bg" data-act="close-sheet"></div><div class="sheet tall" role="dialog" aria-label="Possible duplicates">'
+    +'<div class="sheet-head"><h3 class="h3">Possible duplicates ('+gs.length+')</h3><button class="btn" data-act="close-sheet">Done</button></div>'
+    +'<p class="sub" style="margin:0 0 8px">Same title and first artist. Hold a row to hear it. Junk the copy you do not want (it leaves your decks and packs and goes to Junk, where you can restore it). If both are real, tap Keep both.</p>'
+    +'<ul class="addlist dupl">'+(rows||'<li class="empty">No duplicates found.</li>')+'</ul></div>';
+}
+
 /* ---------- export ---------- */
 function csvCell(v){v=String(v==null?'':v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
 function songLink(id){
@@ -2034,6 +2077,7 @@ function renderSheet(anim){
   if(!ST.sheet){el.innerHTML='';return}
   if(ST.sheet.type==='peek'){el.innerHTML=peekSheetHtml();if(anim){var shp=$('.sheet',el);if(shp)shp.classList.add('enter')}return}
   if(ST.sheet.type==='move'){el.innerHTML=pickSheetHtml();if(anim){var shm=$('.sheet',el);if(shm)shm.classList.add('enter')}return}
+  if(ST.sheet.type==='dupes'){el.innerHTML=dupeSheetHtml();if(anim){var shd=$('.sheet',el);if(shd)shd.classList.add('enter')}return}
   if(ST.sheet.type==='junk'){el.innerHTML=junkSheetHtml();if(anim){var sh1=$('.sheet',el);if(sh1)sh1.classList.add('enter')}return}
   if(ST.sheet.type==='road'){el.innerHTML=roadSheetHtml();if(anim){var shr=$('.sheet',el);if(shr)shr.classList.add('enter')}return}
   if(/^tag$/.test(ST.sheet.type)){el.innerHTML=tagSheetHtml();if(anim){var sht=$('.sheet',el);if(sht)sht.classList.add('enter')}return}
@@ -2291,6 +2335,7 @@ function choosePack(){
 /* Junk: songs you no longer listen to. They leave your cards and decks but stay marked as seen, so they never come back as packs. */
 function junkSong(id){
   S.decks.forEach(function(d){var k=d.ids.indexOf(id);if(k>=0)d.ids.splice(k,1)});
+  S.packs.forEach(function(p){var k=p.ids.indexOf(id);if(k>=0)p.ids.splice(k,1)});S.packs=S.packs.filter(function(p){return p.ids.length});
   delete S.owned[id];
   if(!S.junk)S.junk={};
   S.junk[id]=Date.now();
@@ -2696,6 +2741,9 @@ document.addEventListener('click',function(e){
       cid=curCardId();
       if(cid!==null){junkSong(cid);toast('Moved to Junk');finishCard('junked')}
       break;
+    case 'dupe-open':ST.sheet={type:'dupes'};renderSheet(true);break;
+    case 'dupe-junk':if(SONGS[sid]){junkSong(sid);renderSheet();render();toast('Moved to Junk')}break;
+    case 'dupe-ok':if(!S.dupeok)S.dupeok={};S.dupeok[t.dataset.k]=1;save();renderSheet();render();break;
     case 'junk-open':ST.sheet={type:'junk'};renderSheet(true);break;
     case 'junk-restore':if(S.junk&&S.junk[sid]){delete S.junk[sid];S.owned[sid]={n:S.seq++};save();renderSheet();render();toast('Restored to your cards')}break;
     case 'junk-delete':if(S.junk&&S.junk[sid]){delete S.junk[sid];save();renderSheet();render();toast('Deleted for good')}break;
