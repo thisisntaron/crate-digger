@@ -411,7 +411,7 @@ body.info-role{padding:0;overflow:hidden}
 #vkb .vk.w{flex:1.6}#vkb .vk.sp{flex:5}#vkb .vk.go{flex:2;background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 #vkb .vk.on{background:var(--fg);color:var(--bg)}
 body.kb-on #namepanel{bottom:var(--kbh,260px)!important}
-#namepanel .np2[hidden],#namepanel .np1[hidden]{display:none}
+#namepanel [hidden]{display:none!important}
 .gp-on :focus{outline:3px solid #fff;outline-offset:2px;border-radius:10px}
 .gp-on input[type=range]:focus{outline-offset:6px}
 .rmens{display:flex;gap:4px;margin-left:auto}
@@ -2653,8 +2653,12 @@ function openNamePanel(cid){
    +'<button data-act="newdeck-next" style="'+bs+'background:#e8b84a;color:#111">Next</button>'
    +'<button data-act="newdeck-cancel" style="'+bs+'border:1px solid #555;background:none;color:#fff">Cancel</button></div>'
    +'<div class="np2" hidden><div class="mono" id="np-name" style="color:#bbb"></div><div class="moodrow" style="margin:0" role="group" aria-label="Mood">'+moodPickerHtml('','newdeck-mood')+'</div>'
-   +'<div style="display:flex;gap:8px"><button data-act="newdeck-ok" style="'+bs+'background:#e8b84a;color:#111;flex:1">Create</button>'
+   +'<div style="display:flex;gap:8px"><button data-act="newdeck-next2" style="'+bs+'background:#e8b84a;color:#111;flex:1">Next</button>'
    +'<button data-act="newdeck-back" style="'+bs+'border:1px solid #555;background:none;color:#fff">Back</button>'
+   +'<button data-act="newdeck-cancel" style="'+bs+'border:1px solid #555;background:none;color:#fff">Cancel</button></div></div>'
+   +'<div class="np3" hidden><div class="mono" style="color:#bbb">Energy level (or just Create)</div><div class="moodrow" style="margin:0" role="group" aria-label="Energy">'+enPickerHtml('','newdeck-en','')+'</div>'
+   +'<div style="display:flex;gap:8px"><button data-act="newdeck-ok" style="'+bs+'background:#e8b84a;color:#111;flex:1">Create</button>'
+   +'<button data-act="newdeck-back2" style="'+bs+'border:1px solid #555;background:none;color:#fff">Back</button>'
    +'<button data-act="newdeck-cancel" style="'+bs+'border:1px solid #555;background:none;color:#fff">Cancel</button></div></div>';
   document.body.appendChild(p);
   var i=p.querySelector('input');setTimeout(function(){i.focus()},30);
@@ -2662,18 +2666,19 @@ function openNamePanel(cid){
 function namePanelStep(n){
   var p=document.getElementById('namepanel');if(!p)return;
   var i=p.querySelector('input');
-  p.querySelector('.np1').hidden=n!==1;p.querySelector('.np2').hidden=n!==2;
-  if(n===2){vkbClose();var nm=i.value.trim();p.querySelector('#np-name').textContent=nm?'"'+nm+'"  (pick a mood or just Create)':'No name yet (pick a mood or just Create)';setTimeout(function(){var f=p.querySelector('.mpick');if(f&&window.Bus)padFocus(f)},30)}
+  p.querySelector('.np1').hidden=n!==1;p.querySelector('.np2').hidden=n!==2;p.querySelector('.np3').hidden=n!==3;
+  if(n===3){setTimeout(function(){var f=p.querySelector('.np3 .mpick');if(f&&window.Bus)padFocus(f)},30)}
+  else if(n===2){vkbClose();var nm=i.value.trim();p.querySelector('#np-name').textContent=nm?'"'+nm+'"  (pick a mood or just Create)':'No name yet (pick a mood or just Create)';setTimeout(function(){var f=p.querySelector('.mpick');if(f&&window.Bus)padFocus(f)},30)}
   else{setTimeout(function(){i.focus()},30)}
 }
 function closeNamePanel(){var p=document.getElementById('namepanel');if(p)p.remove();vkbClose()}
 function makeNamedDeck(){
   var p=document.getElementById('namepanel');if(!p)return;
   var cid=p.dataset.cid;if(!SONGS[cid]&&!S.owned[cid]){}
-  var nm=p.querySelector('input').value.trim(),mk=p.dataset.mood||'';
+  var nm=p.querySelector('input').value.trim(),mk=p.dataset.mood||'',ek=p.dataset.en||'';
   closeNamePanel();
   leaveOtherDecks(cid,null);
-  var nd=newDeck([cid]);if(nm)nd.name=nm;if(mk)nd.mood=mk;if(nm||mk)save();
+  var nd=newDeck([cid]);if(nm)nd.name=nm;if(mk)nd.mood=mk;if(ek)nd.en=ek;if(nm||mk||ek)save();
   toast('Made "'+nd.name+'" with this song');
   if(advanceIfQueue())return;
   fillRing(cid,true);render();
@@ -3033,6 +3038,9 @@ document.addEventListener('click',function(e){
     case 'newdeck-ok':makeNamedDeck();break;
     case 'newdeck-next':namePanelStep(2);break;
     case 'newdeck-back':namePanelStep(1);break;
+    case 'newdeck-next2':namePanelStep(3);break;
+    case 'newdeck-back2':namePanelStep(2);break;
+    case 'newdeck-en':{var ne=document.getElementById('namepanel');if(ne){ne.dataset.en=(ne.dataset.en===t.dataset.en)?'':t.dataset.en;ne.querySelectorAll('.np3 .mpick').forEach(function(x){x.classList.toggle('on',x.dataset.en===ne.dataset.en)})}break}
     case 'newdeck-mood':{var np=document.getElementById('namepanel');if(np){np.dataset.mood=(np.dataset.mood===t.dataset.mood)?'':t.dataset.mood;np.querySelectorAll('.mpick').forEach(function(x){x.classList.toggle('on',x.dataset.mood===np.dataset.mood)})}break}
     case 'set-energy':{d=curDeck();if(d){d.en=(d.en===t.dataset.en)?undefined:t.dataset.en;if(!d.en)delete d.en;save();render()}break}
     case 'set-mood':{d=curDeck();if(d){d.mood=(d.mood===t.dataset.mood)?undefined:t.dataset.mood;if(!d.mood)delete d.mood;save();render()}break}
@@ -3295,7 +3303,7 @@ function padPress(name){
   else if(name==='Y')padPreview(true);
   else if(name==='LB'){if(padScope()===document.body)padTab(-1);else{var ac=$('#autochip');if(ac)ac.click()}}
   else if(name==='RB'){if(padScope()===document.body)padTab(1);else{var nx=document.querySelector('[data-act="next"],[data-act="next-song"]');if(nx&&!nx.disabled)nx.click()}}
-  else if(name==='START'){var go=document.querySelector('[data-act="newdeck-ok"],[data-act="newdeck-next"]');if(document.getElementById('vkb'))vkbKey('Done');else if(go&&go.offsetParent)go.click();else padPrimary()}
+  else if(name==='START'){var go=[].slice.call(document.querySelectorAll('#namepanel [data-act="newdeck-ok"],#namepanel [data-act="newdeck-next"],#namepanel [data-act="newdeck-next2"]')).filter(function(b){return b.offsetParent})[0];if(document.getElementById('vkb'))vkbKey('Done');else if(go)go.click();else padPrimary()}
   else if(name==='SELECT'){var nw=document.querySelector('[data-act="ring-new"]');if(nw)nw.click()}
 }
 var PADMAP={0:'A',1:'B',2:'X',3:'Y',4:'LB',5:'RB',9:'START',12:'up',13:'down',14:'left',15:'right'};
@@ -3382,10 +3390,10 @@ document.addEventListener('click',function(e){if(window.Bus&&ROLE==='main'&&vkbT
 document.addEventListener('focusin',function(e){if(window.Bus&&ROLE==='main'&&vkbTextInput(e.target)){e.target.setAttribute('inputmode','none');e.target.readOnly=true;vkbOpen(e.target)}});
 /* the physical-button reminders: small badges on the buttons that have one */
 var BADGES=[
-  ['[data-act="close-radial"],[data-act="done"],[data-act="close-sheet"],[data-act="newdeck-cancel"],[data-act="newdeck-back"]','A'],
+  ['[data-act="close-radial"],[data-act="done"],[data-act="close-sheet"],[data-act="newdeck-cancel"],[data-act="newdeck-back"],[data-act="newdeck-back2"]','A'],
   ['[data-act="next"],[data-act="next-song"]','R1'],
   ['[data-act="tear"],[data-act="again"]','B'],
-  ['[data-act="toggle-play"]','Y'],['#autochip','L1'],['[data-act="ring-recycle"]','X'],['[data-act="newdeck-ok"],[data-act="newdeck-next"]','Start'],['[data-act="ring-new"]','Sel']];
+  ['[data-act="toggle-play"]','Y'],['#autochip','L1'],['[data-act="ring-recycle"]','X'],['[data-act="newdeck-ok"],[data-act="newdeck-next"],[data-act="newdeck-next2"]','Start'],['[data-act="ring-new"]','Sel']];
 var badgeT=0;
 function badgeScan(){
   badgeT=0;
