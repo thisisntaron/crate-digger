@@ -361,10 +361,53 @@ input.deckname{font:800 28px/1.1 var(--font-display);letter-spacing:-.015em;back
 .dupgh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
 .dupl .tt span{white-space:normal}
 .dupgh b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dual .rwrap .ring,.dual .rwrap .rsearch,.dual .dock .sortrow{display:none}
-.bottom header,.bottom main,.bottom .tabs,.bottom #layer-sheet{display:none!important}
-.bottom #layer-open{position:fixed;inset:0}
-.bidle{text-align:center;padding:24px}.bt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70vw}
+/* ---- Retroid Duo: top screen (info) ---- */
+body.info-role{padding:0;overflow:hidden}
+.info-role header,.info-role main,.info-role .tabs,.info-role #layer-sheet,.info-role .toast,.info-role .shell{display:none!important}
+.info-role #layer-open{position:fixed;inset:0;display:block;background:radial-gradient(ellipse at 30% 40%,#1b3039 0,var(--bg) 66%)}
+.inf{height:100vh;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;column-gap:5vw;row-gap:2vh;padding:5vh 5vw 3vh}
+.inf-card{height:100%;max-height:78vh;aspect-ratio:5/7;align-self:center;justify-self:center}
+.inf-card .card{width:100%;height:100%;aspect-ratio:auto}
+.inf-card.idle{display:grid;place-items:center;aspect-ratio:1;height:60vh}
+.inf-card.idle .f-disc{width:100%;box-shadow:0 0 0 .8vh rgba(255,255,255,.14)}
+.inf-side{display:flex;flex-direction:column;justify-content:center;gap:2vh;min-width:0}
+.inf-k{font:500 2.4vh var(--font-mono);color:var(--accent);letter-spacing:.12em;text-transform:uppercase}
+.inf-t{font:800 7vh/1.04 var(--font-display);letter-spacing:-.02em;margin:0;display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.inf-a{font:500 3.8vh/1.2 var(--font-body);color:var(--muted)}
+.inf-chips{display:flex;flex-wrap:wrap;gap:1.2vh 1.4vw;align-items:center;font-size:2.6vh}
+.inf-g{padding:.5vh 1.4vh;border-radius:99px;background:var(--accent);color:var(--accent-ink);font:800 2.2vh var(--font-display);text-transform:uppercase;letter-spacing:.07em}
+.inf-d{color:var(--fg)}.inf-d.none{color:var(--muted)}
+.inf-play{font:500 2.6vh var(--font-mono);color:var(--muted);display:flex;align-items:center;gap:1.2vh}
+.inf-play.on{color:var(--fg)}
+.inf-dots{display:flex;gap:1.2vh}.inf-dots i{width:1.6vh;height:1.6vh;border-radius:50%;background:var(--line)}.inf-dots i.on{background:var(--accent)}
+.inf-foot{grid-column:1/-1;display:flex;gap:4vw;font:400 2.2vh var(--font-mono);color:var(--muted)}
+/* ---- Retroid Duo: bottom screen (interactive), wide screens ---- */
+.hw [data-pad]::before{content:attr(data-pad);display:inline-block;margin-right:.45em;padding:.08em .45em;min-width:1.55em;text-align:center;border-radius:99px;border:1.5px solid currentColor;font:800 .72em/1.3 var(--font-mono);letter-spacing:.02em;vertical-align:middle;opacity:.85}
+.hw .tabs-in::before,.hw .tabs-in::after{display:inline-block;align-self:center;flex:none;padding:.08em .5em;border-radius:99px;border:1.5px solid var(--muted);font:800 11px/1.3 var(--font-mono);color:var(--muted)}
+.hw .tabs-in::before{content:'L1'}.hw .tabs-in::after{content:'R1'}
+@media (orientation:landscape){
+  body.hw:not(.info-role){padding:10px 14px 14px calc(92px + 14px)}
+  .hw .shell{max-width:none}
+  .hw .top{padding-bottom:10px}
+  .hw .tabs{left:0;right:auto;top:0;bottom:0;width:92px;border-top:0;border-right:1px solid var(--line);padding:8px 6px}
+  .hw .tabs-in{max-width:none;margin:0;height:100%;flex-direction:column;gap:6px}
+  .hw .tab{flex:1;flex-direction:column;gap:4px;font-size:13px;padding:4px 2px}
+  .hw .grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+  .hw .packrow{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+  .hw .decklist{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hw .tracks{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hw .sheet{max-width:none;left:92px;border-radius:18px 18px 0 0}
+  .hw .sheet-bg{left:92px}
+  .hw .ov:has(#radial){grid-template-columns:minmax(0,5fr) minmax(0,8fr)}
+}
+/* on-screen keyboard (drawn by the app so it always shows on the screen being used) */
+#vkb{position:fixed;left:0;right:0;bottom:0;z-index:90;height:var(--kbh,260px);background:#101a1f;border-top:1px solid var(--line);padding:8px 10px 10px;display:flex;flex-direction:column;gap:6px;user-select:none;-webkit-user-select:none}
+#vkb .vr{flex:1;display:flex;gap:5px;min-height:0}
+#vkb .vk{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface-2);color:var(--fg);border-radius:9px;font:600 18px var(--font-body);padding:0}
+#vkb .vk.w{flex:1.6}#vkb .vk.sp{flex:5}#vkb .vk.go{flex:2;background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+#vkb .vk.on{background:var(--fg);color:var(--bg)}
+body.kb-on #namepanel{bottom:var(--kbh,260px)!important}
+#namepanel .np2[hidden],#namepanel .np1[hidden]{display:none}
 .gp-on :focus{outline:3px solid #fff;outline-offset:2px;border-radius:10px}
 .gp-on input[type=range]:focus{outline-offset:6px}
 .rmens{display:flex;gap:4px;margin-left:auto}
@@ -456,7 +499,7 @@ try{if(/[?&](listen|energy)=/.test(location.search)&&!/[?&]full=1/.test(location
 'use strict';
 
 /* two-screen mode (Android shell): the top WebView runs the app, the bottom one (?role=bottom) mirrors it and shows the deck picker */
-var ROLE=(function(){try{var r=new URLSearchParams(location.search).get('role');return r==='bottom'||r==='top'?r:null}catch(e){return null}})();
+var ROLE=(function(){try{var r=new URLSearchParams(location.search).get('role');return r==='info'||r==='main'?r:null}catch(e){return null}})();
 function busPost(o){try{if(window.Bus)window.Bus.post(JSON.stringify(o))}catch(e){}}
 var KEY='crate-digger-v3';
 var AUTOKEY='crate-digger-auto',LONGKEY='crate-longclip';
@@ -521,7 +564,7 @@ function load(){
   }catch(e){}
   return null;
 }
-function save(){if(ROLE==='bottom')return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(typeof cloudDirty==='function')cloudDirty();if(typeof busPush==='function')busPush()}
+function save(){if(ROLE==='info')return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(typeof cloudDirty==='function')cloudDirty();if(typeof busPush==='function')busPush()}
 var S=load()||fresh();
 SONGS=S.songs;
 var ST={tab:'packs',deckId:null,roadId:null,confirmRoadDel:false,q:'',sort:'new',gf:'all',open:null,radial:null,sheet:null,addq:'',confirmDel:false,confirmReset:false,auto:true,full:false};
@@ -787,6 +830,7 @@ function schedule(P,t0){
   });
 }
 function updatePlayUi(){
+  if(typeof busPush==='function')busPush();
   var b=$('#playbtn');if(b)b.textContent=isPlaying()?'❚❚ Pause':'▶︎ Play';
   var q=$('#eq');if(q)q.classList.toggle('on',isPlaying());
   var now=CLIP.playing?CLIP.id:(snd.playing?snd.id:null);
@@ -2598,15 +2642,27 @@ function deckOpen(d){return !d.ex&&!deckFull(d)}
 function openNamePanel(cid){
   closeNamePanel();
   var p=document.createElement('div');p.id='namepanel';
-  p.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:65;background:#1b1b22;color:#fff;padding:14px 16px calc(14px + env(safe-area-inset-bottom));box-shadow:0 -6px 24px rgba(0,0,0,.5);display:flex;flex-wrap:wrap;gap:8px;align-items:center;font:inherit';
+  p.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:65;background:#1b1b22;color:#fff;padding:14px 16px calc(14px + env(safe-area-inset-bottom));box-shadow:0 -6px 24px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:10px;font:inherit';
   p.dataset.cid=cid;
-  p.innerHTML='<div class="moodrow" style="flex:1 0 100%;margin:0" role="group" aria-label="Mood">'+moodPickerHtml('','newdeck-mood')+'</div><input id="newdeck-name" maxlength="40" placeholder="Name this deck" autocomplete="off" style="flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid #555;background:#0e0e12;color:#fff;font:inherit;font-size:16px">'
-   +'<button data-act="newdeck-ok" style="padding:10px 14px;border-radius:10px;border:0;background:#e8b84a;color:#111;font:inherit;font-weight:600">Create</button>'
-   +'<button data-act="newdeck-cancel" style="padding:10px 12px;border-radius:10px;border:1px solid #555;background:none;color:#fff;font:inherit">Cancel</button>';
+  var bs='padding:10px 14px;border-radius:10px;border:0;font:inherit;font-weight:600;';
+  p.innerHTML='<div class="np1" style="display:flex;gap:8px;align-items:center"><input id="newdeck-name" maxlength="40" placeholder="Name this deck" autocomplete="off" style="flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid #555;background:#0e0e12;color:#fff;font:inherit;font-size:16px">'
+   +'<button data-act="newdeck-next" style="'+bs+'background:#e8b84a;color:#111">Next</button>'
+   +'<button data-act="newdeck-cancel" style="'+bs+'border:1px solid #555;background:none;color:#fff">Cancel</button></div>'
+   +'<div class="np2" hidden><div class="mono" id="np-name" style="color:#bbb"></div><div class="moodrow" style="margin:0" role="group" aria-label="Mood">'+moodPickerHtml('','newdeck-mood')+'</div>'
+   +'<div style="display:flex;gap:8px"><button data-act="newdeck-ok" style="'+bs+'background:#e8b84a;color:#111;flex:1">Create</button>'
+   +'<button data-act="newdeck-back" style="'+bs+'border:1px solid #555;background:none;color:#fff">Back</button>'
+   +'<button data-act="newdeck-cancel" style="'+bs+'border:1px solid #555;background:none;color:#fff">Cancel</button></div></div>';
   document.body.appendChild(p);
   var i=p.querySelector('input');setTimeout(function(){i.focus()},30);
 }
-function closeNamePanel(){var p=document.getElementById('namepanel');if(p)p.remove()}
+function namePanelStep(n){
+  var p=document.getElementById('namepanel');if(!p)return;
+  var i=p.querySelector('input');
+  p.querySelector('.np1').hidden=n!==1;p.querySelector('.np2').hidden=n!==2;
+  if(n===2){vkbClose();var nm=i.value.trim();p.querySelector('#np-name').textContent=nm?'"'+nm+'"  (pick a mood or just Create)':'No name yet (pick a mood or just Create)';setTimeout(function(){var f=p.querySelector('.mpick');if(f&&window.Bus)padFocus(f)},30)}
+  else{setTimeout(function(){i.focus()},30)}
+}
+function closeNamePanel(){var p=document.getElementById('namepanel');if(p)p.remove();vkbClose()}
 function makeNamedDeck(){
   var p=document.getElementById('namepanel');if(!p)return;
   var cid=p.dataset.cid;if(!SONGS[cid]&&!S.owned[cid]){}
@@ -2832,7 +2888,6 @@ function copyDeck(){
 
 /* press and hold a playlist tile: play a clip of a random song from it (songs with a real clip first) */
 function holdPlay(did){
-  if(ROLE==='bottom'){busPost({t:'hold',id:did});return}
   var d=S.decks.find(function(x){return x.id===did});if(!d)return;
   var ids=d.ids.filter(function(x){return SONGS[x]});if(!ids.length){toast('That playlist is empty');return}
   var now=CLIP.playing?CLIP.id:(snd.playing?snd.id:null);
@@ -2972,6 +3027,8 @@ document.addEventListener('click',function(e){
       if(cid!==null)openNamePanel(cid);
       break;
     case 'newdeck-ok':makeNamedDeck();break;
+    case 'newdeck-next':namePanelStep(2);break;
+    case 'newdeck-back':namePanelStep(1);break;
     case 'newdeck-mood':{var np=document.getElementById('namepanel');if(np){np.dataset.mood=(np.dataset.mood===t.dataset.mood)?'':t.dataset.mood;np.querySelectorAll('.mpick').forEach(function(x){x.classList.toggle('on',x.dataset.mood===np.dataset.mood)})}break}
     case 'set-energy':{d=curDeck();if(d){d.en=(d.en===t.dataset.en)?undefined:t.dataset.en;if(!d.en)delete d.en;save();render()}break}
     case 'set-mood':{d=curDeck();if(d){d.mood=(d.mood===t.dataset.mood)?undefined:t.dataset.mood;if(!d.mood)delete d.mood;save();render()}break}
@@ -3139,6 +3196,8 @@ document.addEventListener('change',function(e){
 /* ---------- controller and keyboard: D-pad or stick moves between buttons, A selects, B goes back ---------- */
 var PAD={on:false,held:{},at:{},prev:{},rt:false};
 function padScope(){
+  var kb=document.getElementById('vkb');if(kb)return kb;
+  var np=document.getElementById('namepanel');if(np)return np;
   var sh=$('#layer-sheet'),ov=$('#layer-open');
   var shOn=sh&&sh.firstElementChild,ovOn=ov&&ov.firstElementChild;
   if(shOn&&(!ovOn||sh.classList.contains('above')))return sh;
@@ -3202,7 +3261,8 @@ function padPreview(toggle){
 }
 function padClick(){
   var a=document.activeElement;
-  if(a&&a!==document.body){if(a.tagName==='INPUT'&&a.type==='range')return;a.click();return}
+  if(a&&a!==document.body&&padScope().contains(a)){if(a.tagName==='INPUT'&&a.type==='range')return;a.click();return}
+  padPrimary();
 }
 function padBack(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))}
 function padTab(d){
@@ -3219,6 +3279,10 @@ function padRange(d){
   a.dispatchEvent(new Event('input',{bubbles:true}));a.dispatchEvent(new Event('change',{bubbles:true}));return true;
 }
 function padPress(name){
+  if(document.getElementById('vkb')){
+    if(name==='X'){vkbKey('\u232B');return}
+    if(name==='Y'){vkbKey('\u2423');return}
+  }
   if(name==='left'||name==='right'){if(padRange(name==='right'?1:-1)){document.body.classList.add('gp-on');return}}
   if(name==='up'||name==='down'||name==='left'||name==='right')padMove(name);
   else if(name==='A'){document.body.classList.add('gp-on');padClick()}
@@ -3227,7 +3291,8 @@ function padPress(name){
   else if(name==='Y'){var c=$('#autochip');if(c)c.click()}
   else if(name==='LB')padTab(-1);
   else if(name==='RB')padTab(1);
-  else if(name==='START')padPrimary();
+  else if(name==='START'){var go=document.querySelector('[data-act="newdeck-ok"],[data-act="newdeck-next"]');if(document.getElementById('vkb'))vkbKey('Done');else if(go&&go.offsetParent)go.click();else padPrimary()}
+  else if(name==='SELECT'){var nw=document.querySelector('[data-act="ring-new"]');if(nw)nw.click()}
 }
 var PADMAP={0:'A',1:'B',2:'X',3:'Y',4:'LB',5:'RB',9:'START',12:'up',13:'down',14:'left',15:'right'};
 function padPoll(){
@@ -3249,12 +3314,12 @@ function padPoll(){
   else if(!rt&&PAD.rt){PAD.rt=false;sndStop();updatePlayUi()}
   requestAnimationFrame(padPoll);
 }
-if(navigator.getGamepads&&ROLE!=='bottom')requestAnimationFrame(padPoll);
-window.__pad=function(n){if(ROLE!=='bottom')padPress(n)};
-window.__padTrig=function(on){if(ROLE==='bottom')return;if(on&&!PAD.rt){PAD.rt=true;document.body.classList.add('gp-on');padPreview(false)}else if(!on&&PAD.rt){PAD.rt=false;sndStop();updatePlayUi()}};
+if(navigator.getGamepads&&ROLE!=='info')requestAnimationFrame(padPoll);
+window.__pad=function(n){if(ROLE!=='info')padPress(n)};
+window.__padTrig=function(on){if(ROLE==='info')return;if(on&&!PAD.rt){PAD.rt=true;document.body.classList.add('gp-on');padPreview(false)}else if(!on&&PAD.rt){PAD.rt=false;sndStop();updatePlayUi()}};
 document.addEventListener('pointerdown',function(){document.body.classList.remove('gp-on')},true);
 document.addEventListener('keydown',function(e){
-  if(ROLE==='bottom')return;
+  if(ROLE==='info')return;
   var t=e.target,tag=t&&t.tagName,txt=tag==='TEXTAREA'||tag==='SELECT'||(tag==='INPUT'&&t.type!=='range'&&t.type!=='button'&&t.type!=='checkbox');
   if(txt||e.ctrlKey||e.metaKey||e.altKey)return;
   var d={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];
@@ -3269,6 +3334,63 @@ document.addEventListener('keydown',function(e){
   if(e.key==='['){padTab(-1);return}
   if(e.key===']'){padTab(1)}
 });
+
+/* ---------- on-screen keyboard (Duo app) ---------- */
+var VK={shift:false,inp:null};
+var VKROWS=[['1','2','3','4','5','6','7','8','9','0'],['q','w','e','r','t','y','u','i','o','p'],['a','s','d','f','g','h','j','k','l',"'"],['\u21E7','z','x','c','v','b','n','m','\u232B'],['-','\u2423','.','Done']];
+function vkbTextInput(e){return e&&e.tagName==='INPUT'&&/^(text|search)$/.test(e.type)}
+function vkbRender(){
+  var k=document.getElementById('vkb');if(!k)return;
+  k.innerHTML=VKROWS.map(function(r){return '<div class="vr">'+r.map(function(c){
+    var cls='vk'+(c==='\u2423'?' sp':'')+(c==='Done'?' go':'')+((c==='\u21E7'||c==='\u232B')?' w':'')+(c==='\u21E7'&&VK.shift?' on':'');
+    var lab=c==='\u2423'?'space':(c.length===1&&c!==c.toUpperCase()&&VK.shift?c.toUpperCase():c);
+    return '<button type="button" class="'+cls+'" data-k="'+c+'">'+lab+'</button>';
+  }).join('')+'</div>'}).join('');
+}
+function vkbOpen(inp){
+  VK.inp=inp;
+  var k=document.getElementById('vkb');
+  if(!k){k=document.createElement('div');k.id='vkb';k.addEventListener('mousedown',function(e){e.preventDefault()});document.body.appendChild(k);VK.shift=false;vkbRender()}
+  document.body.classList.add('kb-on');
+}
+function vkbClose(){var k=document.getElementById('vkb');if(k)k.remove();document.body.classList.remove('kb-on');var i=VK.inp;VK.inp=null;if(i){try{i.blur()}catch(e){}}}
+function vkbKey(c){
+  var i=VK.inp;if(!i)return;
+  if(c==='Done'){
+    if(i.id==='newdeck-name'){namePanelStep(2);return}
+    vkbClose();i.blur();return;
+  }
+  var v=i.value;
+  if(c==='\u21E7'){VK.shift=!VK.shift;vkbRender();return}
+  if(c==='\u232B')v=v.slice(0,-1);
+  else{
+    var ch=c==='\u2423'?' ':c;
+    if(VK.shift&&ch.length===1){ch=ch.toUpperCase();VK.shift=false;vkbRender()}
+    if(i.maxLength>0&&v.length>=i.maxLength)return;
+    v+=ch;
+  }
+  i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}));
+}
+document.addEventListener('click',function(e){var k=e.target.closest&&e.target.closest('#vkb .vk');if(k)vkbKey(k.dataset.k)});
+document.addEventListener('click',function(e){if(window.Bus&&ROLE==='main'&&vkbTextInput(e.target)&&!document.getElementById('vkb'))vkbOpen(e.target)});
+document.addEventListener('focusin',function(e){if(window.Bus&&ROLE==='main'&&vkbTextInput(e.target)){e.target.setAttribute('inputmode','none');e.target.readOnly=true;vkbOpen(e.target)}});
+/* the physical-button reminders: small badges on the buttons that have one */
+var BADGES=[
+  ['[data-act="close-radial"],[data-act="done"],[data-act="close-sheet"],[data-act="newdeck-cancel"],[data-act="newdeck-back"]','B'],
+  ['[data-act="next"],[data-act="next-song"],[data-act="tear"],[data-act="again"]','A'],
+  ['[data-act="toggle-play"]','X'],['#autochip','Y'],['[data-act="newdeck-ok"],[data-act="newdeck-next"]','Start'],['[data-act="ring-new"]','Sel']];
+var badgeT=0;
+function badgeScan(){
+  badgeT=0;
+  if(!window.Bus||ROLE!=='main')return;
+  var old=document.querySelectorAll('[data-pad]');for(var i=0;i<old.length;i++)old[i].removeAttribute('data-pad');
+  BADGES.forEach(function(r){var q=document.querySelectorAll(r[0]);for(var j=0;j<q.length;j++){if(!q[j].hasAttribute('data-pad'))q[j].setAttribute('data-pad',r[1])}});
+  var ti=document.querySelectorAll('input[type=text],input[type=search]');for(var t=0;t<ti.length;t++){ti[t].setAttribute('inputmode','none');ti[t].readOnly=true}
+  var op=document.querySelector('#app [data-act="open-pack"]');if(op)op.setAttribute('data-pad','A');
+}
+if(window.Bus&&ROLE==='main'){
+  new MutationObserver(function(){if(!badgeT)badgeT=requestAnimationFrame(badgeScan)}).observe(document.body,{childList:true,subtree:true});
+}
 function padBox(){
   return '<div class="sync"><b>Controller</b><p class="syncmsg">D-pad or left stick moves between buttons. A selects, B goes back. X plays or stops the preview of the focused song, or hold a trigger to hear it while held. Y turns auto preview on or off. LB and RB switch tabs. Start taps the main button. Keyboard: arrow keys, Enter, Escape, X, Y, [ and ].</p></div>';
 }
@@ -3276,7 +3398,8 @@ document.addEventListener('keydown',function(e){
   if(e.key==='Enter'&&(e.target.id==='deck-name'||e.target.id==='rsearch'||e.target.id==='dsearch')){e.target.blur()}
   if(e.key==='Escape'&&e.target.id==='dsearch'&&e.target.value){e.target.value='';ST.dq='';filterDecks();return}
   if(e.key==='Escape'&&e.target.id==='rsearch'&&e.target.value){e.target.value='';ST.rq='';filterRing();return}
-  if(e.key==='Enter'&&e.target.id==='newdeck-name'){makeNamedDeck();return}
+  if(e.key==='Enter'&&e.target.id==='newdeck-name'){namePanelStep(2);return}
+  if(e.key==='Escape'&&document.getElementById('vkb')){vkbClose();return}
   if(e.key==='Escape'&&document.getElementById('namepanel')){closeNamePanel();return}
   if(e.key==='Escape'){
     if(ST.sheet){ST.sheet=null;renderSheet()}
@@ -3326,66 +3449,61 @@ function runDeepLink(dl){
   }
 }
 
-/* ---------- two screens: messages between the top app and the bottom controls ---------- */
-var BOT={m:null};
-var BUSFWD={'ring-deck':1,'ring-new':1,'ring-junk':1,'ring-recycle':1,'next':1,'next-song':1,'toggle-play':1,'auto-toggle':1,'full-toggle':1,'tear':1,'again':1,'done':1,'skip':1,'close-radial':1};
-var busT=null;
+/* ---------- two screens: the bottom screen runs the app (role main), the top screen only shows what is going on (role info) ---------- */
+var lastBus='',busT=null;
 function busState(){
-  var o=ST.open,ctx='idle',cur=curCardId(),last=false,nx=false;
-  if(ST.radial){ctx='radial';nx=nextInQueue()!==null}
-  else if(o){ctx=o.phase;if(o.phase==='cards')last=o.i===o.cards.length-1}
-  return {t:'state',ctx:ctx,cur:cur,last:last,nx:nx,left:S.packs.length,auto:ST.auto,full:ST.full,play:isPlaying(),s:S};
+  var o=ST.open,ctx='idle',cur=curCardId(),idx=0,cnt=0,q;
+  if(ST.radial){ctx='radial';q=ST.radial.q;if(q){idx=q.indexOf(cur)+1;cnt=q.length}}
+  else if(o){ctx=o.phase;if(o.phase==='cards'){idx=o.i+1;cnt=o.cards.length}}
+  var m={t:'state',ctx:ctx,idx:idx,cnt:cnt,left:S.packs.length,cards:ownedIds().length,decks:S.decks.length,play:isPlaying(),tab:ST.tab};
+  if(cur!==null&&cur!==undefined&&SONGS[cur]){
+    var sg=SONGS[cur],dk=deckOf(cur);
+    m.card=card(cur,0);m.song={t:sg.t,a:sg.a,g:sg.g};
+    if(dk)m.deck={name:dk.name,mood:(moodOf(dk)||{}).n||'',en:(enOf(dk)||{}).n||'',n:dk.ids.length};
+  }
+  var vd=ST.tab==='decks'?curDeck():null;
+  if(vd)m.view={name:vd.name,n:vd.ids.length,mood:(moodOf(vd)||{}).n||'',en:(enOf(vd)||{}).n||''};
+  return m;
 }
 function busPush(){
-  if(ROLE!=='top'||!window.Bus)return;
-  clearTimeout(busT);busT=setTimeout(function(){busPost(busState())},90);
+  if(ROLE!=='main'||!window.Bus)return;
+  clearTimeout(busT);busT=setTimeout(function(){
+    var j=JSON.stringify(busState());
+    if(j!==lastBus){lastBus=j;try{window.Bus.post(j)}catch(e){}}
+  },90);
 }
 window.__bus=function(raw){
   var m;try{m=JSON.parse(raw)}catch(e){return}
-  if(ROLE==='top'){
-    if(m.t==='hello'){busPush();return}
-    if(m.t==='dual'){document.body.classList.toggle('dual',!!m.on);busPush();return}
-    if(m.t==='hold'){holdPlay(+m.id);return}
-    if(m.t==='act'&&BUSFWD[m.act]){
-      var b=document.createElement('button');b.dataset.act=m.act;if(m.id!=null)b.dataset.id=m.id;
-      b.style.display='none';document.body.appendChild(b);b.click();b.remove();
-    }
-  }else if(ROLE==='bottom'&&m.t==='state'){
-    S=m.s;SONGS=S.songs;artCache={};planCache={};ST.auto=m.auto;ST.full=m.full;BOT.m=m;
-    bottomRender();
-  }
+  if(ROLE==='main'){if(m.t==='hello'){lastBus='';busPush()}}
+  else if(ROLE==='info'&&m.t==='state')infoRender(m);
 };
-function bottomRender(){
-  var el=$('#layer-open'),m=BOT.m;if(!el||!m)return;
-  var typed=document.activeElement&&document.activeElement.id==='rsearch';
-  if(typed)return;
-  if(m.cur===null||m.cur===undefined||!SONGS[m.cur]){
-    ST.radial=null;
-    var msg='Open a pack or tap a card on the top screen.',btn='';
-    if(m.ctx==='sealed'){msg='A sealed pack is waiting on the top screen.';btn='<button class="btn primary" data-act="tear">Tear it open</button>'}
-    else if(m.ctx==='summary'){msg='Pack opened.';btn=(m.left?'<button class="btn primary" data-act="again">Open next pack ('+m.left+' left)</button>':'')+'<button class="btn" data-act="done">Done</button>'}
-    el.innerHTML='<div class="ov"><div class="stage"><div class="bidle"><p class="hint">'+msg+'</p><div class="row">'+btn+'</div></div></div></div>';
+function infoRender(m){
+  var el=$('#layer-open');if(!el)return;
+  var foot='<div class="inf-foot"><span>'+m.left+' sealed packs</span><span>'+m.cards+' cards</span><span>'+m.decks+' decks</span></div>';
+  if(m.card&&m.song){
+    var pos=m.cnt?'<div class="inf-k">Card '+m.idx+' of '+m.cnt+'</div>':'<div class="inf-k">'+(m.ctx==='radial'?'Sorting':'Card')+'</div>';
+    var dots='';
+    if(m.ctx==='cards'&&m.cnt){for(var i=1;i<=m.cnt;i++)dots+='<i class="'+(i<=m.idx?'on':'')+'"></i>'}
+    var chips='<b class="inf-g">'+esc(m.song.g)+'</b>';
+    if(m.deck)chips+='<span class="inf-d">In '+esc(m.deck.name)+(m.deck.mood?' · '+esc(m.deck.mood):'')+(m.deck.en?' · '+esc(m.deck.en)+' energy':'')+'</span>';
+    else chips+='<span class="inf-d none">Not in a deck yet</span>';
+    el.innerHTML='<div class="inf"><div class="inf-card">'+m.card+'</div><div class="inf-side">'+pos
+      +'<h1 class="inf-t">'+esc(m.song.t)+'</h1><div class="inf-a">'+esc(m.song.a)+'</div><div class="inf-chips">'+chips+'</div>'
+      +'<div class="inf-play'+(m.play?' on':'')+'"><span class="eq'+(m.play?' on':'')+'"><i></i><i></i><i></i><i></i></span> '+(m.play?'Playing preview':'Preview stopped')+'</div>'
+      +(dots?'<div class="inf-dots">'+dots+'</div>':'')+'</div>'+foot+'</div>';
     return;
   }
-  var c=SONGS[m.cur];
-  ST.radial={id:m.cur};
-  var nextBtn=m.ctx==='cards'?'<button class="btn primary" data-act="next">'+(m.last?'Finish':'Next card')+'</button>':(m.nx?'<button class="btn primary" data-act="next-song">Next song</button>':'<button class="btn" disabled>Last card reached</button>');
-  el.innerHTML='<div class="ov"><div class="ov-top"><span class="mono bt">'+esc(c.t)+' · '+esc(c.a)+'</span><span class="tr">'+autoChip()+'</span></div>'
-    +'<div class="stage"><div class="radial" id="radial"><div class="rwrap"><input id="rsearch" class="rsearch" type="search" placeholder="Search playlists, artists, songs or genres" value="'+esc(ST.rq||'')+'" autocomplete="off"><div class="ring" id="ring"></div></div></div></div>'
-    +'<div class="dock">'+nextBtn+'<button class="btn" data-act="toggle-play">'+(m.play?'Stop preview':'Play preview')+'</button>'+sortRowHtml()+'</div></div>';
-  fillRing(m.cur,false);
-}
-if(ROLE==='bottom'){
-  document.addEventListener('click',function(e){
-    var t=e.target.closest&&e.target.closest('[data-act]');if(!t)return;
-    if(BUSFWD[t.dataset.act]){e.stopPropagation();e.preventDefault();busPost({t:'act',act:t.dataset.act,id:t.dataset.id==null?null:t.dataset.id})}
-  },true);
+  var msg={sealed:'A sealed pack is open on the other screen.',summary:'Pack opened.'}[m.ctx]||'';
+  var names={packs:'Packs',cards:'Cards',decks:'Decks',listen:'Listen',more:'More'};
+  var sub=m.view?esc(m.view.name)+' · '+m.view.n+' songs'+(m.view.mood?' · '+esc(m.view.mood):'')+(m.view.en?' · '+esc(m.view.en)+' energy':''):(msg||esc(names[m.tab]||''));
+  el.innerHTML='<div class="inf"><div class="inf-card idle"><span class="f-disc"></span></div><div class="inf-side"><div class="inf-k">Crate Digger</div><h1 class="inf-t">'+(m.view?'Deck':esc(names[m.tab]||'Crate Digger'))+'</h1><div class="inf-a">'+sub+'</div></div>'+foot+'</div>';
 }
 var DEEP=deepLink();
-if(ROLE==='bottom'){
-  document.body.classList.add('bottom');
+if(window.Bus)document.body.classList.add('hw');
+if(ROLE==='info'){
+  document.body.classList.add('info-role');
   loadArt();loadSpot();
-  busPost({t:'hello'});
+  try{window.Bus.post(JSON.stringify({t:'hello'}))}catch(e){}
 }else{
 render();
 loadArt();
@@ -3393,10 +3511,9 @@ loadSpot();
 initYT();
 cloudLoad();
 var CLOUDDONE=CLOUD.cfg?Promise.resolve(cloudPull()).then(startSync,startSync):(startSync(),Promise.resolve());
-if(ROLE==='top')setTimeout(busPush,300);
+if(ROLE==='main')setTimeout(busPush,300);
 }
-/* use the copy saved on this device (no waiting for the cloud), but wait briefly for the YouTube id table */
-if(DEEP&&ROLE!=='bottom')Promise.race([YTMAPP,new Promise(function(ok){setTimeout(ok,4000)})]).then(function(){runDeepLink(DEEP)});
+if(DEEP&&ROLE!=='info')Promise.race([YTMAPP,new Promise(function(ok){setTimeout(ok,4000)})]).then(function(){runDeepLink(DEEP)});
 })();
 </script>
 </body>

@@ -26,10 +26,13 @@ import org.json.JSONObject;
  * is present, the bottom screen shows the deck picker and the two pages talk through relay().
  */
 public class MainActivity extends Activity {
-    private static final String START = "https://" + WebHost.HOST + "/index.html?role=top";
+    static String url(String role) {
+        return "https://" + WebHost.HOST + "/index.html?role=" + role;
+    }
 
     WebHost host;
     private WebView top;
+    private String topRole = "main";
     private volatile BottomScreen bottom;
     private DisplayManager dm;
 
@@ -64,9 +67,11 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         top = makeWebView(this, "top");
         setContentView(top);
-        top.loadUrl(START);
-        host.updateAsync();
         dm = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
+        // with a second screen the second screen runs the app and this one only shows what is going on
+        topRole = findOther() != null ? "info" : "main";
+        top.loadUrl(url(topRole));
+        host.updateAsync();
         dm.registerDisplayListener(listener, new Handler(Looper.getMainLooper()));
     }
 
@@ -138,11 +143,6 @@ public class MainActivity extends Activity {
                 }
                 return true;
             }
-
-            @Override
-            public void onPageFinished(WebView v, String url) {
-                if ("top".equals(role)) sendDual();
-            }
         });
         w.setWebChromeClient(new WebChromeClient());
         return w;
@@ -150,18 +150,23 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- two screens
 
-    private void checkDisplays() {
+    private Display findOther() {
         try {
             Display mine = getWindowManager().getDefaultDisplay();
             Display[] cand = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
             if (cand == null || cand.length == 0) cand = dm.getDisplays();
-            Display other = null;
             for (Display d : cand) {
-                if (d.getDisplayId() != mine.getDisplayId() && d.isValid()) {
-                    other = d;
-                    break;
-                }
+                if (d.getDisplayId() != mine.getDisplayId() && d.isValid()) return d;
             }
+        } catch (Exception e) {
+            // no second display
+        }
+        return null;
+    }
+
+    private void checkDisplays() {
+        try {
+            Display other = findOther();
             BottomScreen cur = bottom;
             if (other == null) {
                 if (cur != null) {
@@ -171,7 +176,10 @@ public class MainActivity extends Activity {
                     } catch (Exception e) {
                         // ignore
                     }
-                    sendDual();
+                }
+                if (!"main".equals(topRole)) {
+                    topRole = "main";
+                    top.loadUrl(url("main"));
                 }
                 return;
             }
@@ -184,17 +192,23 @@ public class MainActivity extends Activity {
                     // ignore
                 }
             }
+            if (!"info".equals(topRole)) {
+                topRole = "info";
+                top.loadUrl(url("info"));
+            }
             BottomScreen bs = new BottomScreen(this, other);
             bs.show();
             bottom = bs;
-            sendDual();
         } catch (Exception e) {
             // a display that cannot take a presentation: stay on one screen
         }
     }
 
-    private void sendDual() {
-        js("window.__bus&&window.__bus('{\"t\":\"dual\",\"on\":" + (bottom != null) + "}')");
+    /** The page that runs the app: the second screen when there is one, else the first. */
+    private WebView appView() {
+        BottomScreen bs = bottom;
+        if (bs != null && bs.web != null) return bs.web;
+        return top;
     }
 
     /** Called from a page's JavaScript thread: forwards a JSON message to the other screen. */
@@ -224,7 +238,8 @@ public class MainActivity extends Activity {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (top != null) top.evaluateJavascript(code, null);
+                WebView w = appView();
+                if (w != null) w.evaluateJavascript(code, null);
             }
         });
     }
@@ -244,12 +259,19 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_BUTTON_L1: return "LB";
             case KeyEvent.KEYCODE_BUTTON_R1: return "RB";
             case KeyEvent.KEYCODE_BUTTON_START: return "START";
+            case KeyEvent.KEYCODE_BUTTON_SELECT: return "SELECT";
             default: return null;
         }
     }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        if (handleKey(e)) return true;
+        return super.dispatchKeyEvent(e);
+    }
+
+    /** Turns controller keys into page calls. Used by both windows, since key focus follows the last touched screen. */
+    boolean handleKey(KeyEvent e) {
         int k = e.getKeyCode();
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         String n = padName(k);
@@ -262,7 +284,7 @@ public class MainActivity extends Activity {
             if (e.getRepeatCount() == 0) js("window.__padTrig&&window.__padTrig(" + down + ")");
             return true;
         }
-        return super.dispatchKeyEvent(e);
+        return false;
     }
 
     @Override
