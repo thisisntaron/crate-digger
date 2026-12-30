@@ -403,6 +403,18 @@ body.info-role{padding:0;overflow:hidden}
   .hw .sheet{max-width:none;left:92px;border-radius:18px 18px 0 0}
   .hw .sheet-bg{left:92px}
   .hw .ov:has(#radial){grid-template-columns:minmax(0,5fr) minmax(0,8fr)}
+  /* two screens: the left column is only controls, so the playlist tiles get almost everything */
+  .dual .ov:has(#radial){grid-template-columns:minmax(200px,23%) minmax(0,1fr)!important}
+  .dual .ov:has(#radial) .ring{grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-auto-rows:calc((100% - 40px) / 5)!important;gap:8px!important}
+  .dual .ov:has(#radial) .recrow{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+  .dual .ov:has(#radial) .recwrap{grid-row:span var(--r4,1)!important}
+  .dual .ov:has(#radial) .sortrow{flex-direction:column;gap:6px}
+  .dual .ov:has(#radial) .sortrow .btn{width:100%;min-height:44px}
+  .dual .ov:has(#radial) .cpv .seekrow{flex-wrap:wrap!important}
+  .dual .ov:has(#radial) .cpv .btn{min-height:46px;font-size:15px}
+  .dual .ov:has(#radial) .card .cpv{align-self:start!important;padding-top:6px!important}
+  .hw .pack.big{width:min(260px,33vh);margin-top:0}
+  .hw .packone{margin-top:8px}
 }
 /* on-screen keyboard (drawn by the app so it always shows on the screen being used) */
 #vkb{position:fixed;left:0;right:0;bottom:0;z-index:90;height:var(--kbh,260px);background:#101a1f;border-top:1px solid var(--line);padding:8px 10px 10px;display:flex;flex-direction:column;gap:6px;user-select:none;-webkit-user-select:none}
@@ -2518,7 +2530,7 @@ function ringHtml(id){
   }
   var html='';
   if(recs.length||rs.on||S.decks.some(function(d){return (d.mood||d.en)&&deckOpen(d)})){
-    html+='<div class="recwrap" style="--r3:'+(Math.max(1,Math.ceil(recs.length/3))+1)+';--r2:'+(Math.max(1,Math.ceil(recs.length/2))+1)+'">'+recHead()+'<div class="recrow">'
+    html+='<div class="recwrap" style="--r4:'+(Math.max(1,Math.ceil(recs.length/4))+1)+';--r3:'+(Math.max(1,Math.ceil(recs.length/3))+1)+';--r2:'+(Math.max(1,Math.ceil(recs.length/2))+1)+'">'+recHead()+'<div class="recrow">'
       +recs.map(function(rid,j){var it=items.filter(function(x){return x.id===rid})[0];return it?tile(it,j,' rec'):''}).join('')+'</div></div>';
   }
   html+=items.map(function(it,k){return tile(it,k,'')}).join('');
