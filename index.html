@@ -3320,6 +3320,7 @@ function padPreview(toggle){
 }
 function padClick(){
   var a=document.activeElement;
+  if(a&&a.closest&&a.closest('.tabs')&&padScope()===document.body&&document.querySelector('#app [data-act="open-pack"]'))a=null;
   if(a&&a!==document.body&&padScope().contains(a)){if(a.tagName==='INPUT'&&a.type==='range')return;a.click();return}
   padPrimary();
 }
@@ -3330,7 +3331,7 @@ function padTab(d){
   if(!tabs.length)return;var n=tabs[(i+d+tabs.length)%tabs.length];n.click();
   setTimeout(function(){var f=document.querySelector('.tabs .tab.on')||n;padFocus(f)},30);
 }
-function padPrimary(){var r=padScope(),b=r.querySelector('.btn.primary:not([disabled])');if(b)b.click()}
+function padPrimary(){var r=padScope(),b=r.querySelector('.btn.primary:not([disabled]),[data-act="open-pack"]');if(b)b.click()}
 function padRange(d){
   var a=document.activeElement;if(!a||a.tagName!=='INPUT'||a.type!=='range')return false;
   var st=+a.step||1,step=Math.max(st*5,(+a.max-+a.min)/10);
