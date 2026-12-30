@@ -384,6 +384,10 @@ body.info-role{padding:0;overflow:hidden}
 /* ---- Retroid Duo: bottom screen (interactive), wide screens ---- */
 .hw [data-pad]::before{content:attr(data-pad);display:inline-block;margin-right:.45em;padding:.08em .45em;min-width:1.55em;text-align:center;border-radius:99px;border:1.5px solid currentColor;font:800 .72em/1.3 var(--font-mono);letter-spacing:.02em;vertical-align:middle;opacity:.85}
 .hw .tabs-in::before,.hw .tabs-in::after{display:inline-block;align-self:center;flex:none;padding:.08em .5em;border-radius:99px;border:1.5px solid var(--muted);font:800 11px/1.3 var(--font-mono);color:var(--muted)}
+.dual .ov:has(#radial) .card{background:transparent;box-shadow:none}
+.dual .ov:has(#radial) .card-in{background:transparent;grid-template-columns:minmax(0,1fr)!important}
+.dual .ov:has(#radial) .card .art,.dual .ov:has(#radial) .card .info,.dual .ov:has(#radial) .card .cg{display:none!important}
+.dual .ov:has(#radial) .card .cpv{grid-column:1!important;grid-row:1/-1!important;align-self:center!important;padding:0!important}
 .hw .tabs-in::before{content:'L1'}.hw .tabs-in::after{content:'R1'}
 @media (orientation:landscape){
   body.hw:not(.info-role){padding:10px 14px 14px calc(92px + 14px)}
@@ -3285,12 +3289,12 @@ function padPress(name){
   }
   if(name==='left'||name==='right'){if(padRange(name==='right'?1:-1)){document.body.classList.add('gp-on');return}}
   if(name==='up'||name==='down'||name==='left'||name==='right')padMove(name);
-  else if(name==='A'){document.body.classList.add('gp-on');padClick()}
-  else if(name==='B')padBack();
-  else if(name==='X')padPreview(true);
-  else if(name==='Y'){var c=$('#autochip');if(c)c.click()}
-  else if(name==='LB')padTab(-1);
-  else if(name==='RB')padTab(1);
+  else if(name==='B'){document.body.classList.add('gp-on');padClick()}
+  else if(name==='A')padBack();
+  else if(name==='X'){var rc=document.querySelector('[data-act="ring-recycle"]');if(rc)rc.click()}
+  else if(name==='Y')padPreview(true);
+  else if(name==='LB'){if(padScope()===document.body)padTab(-1);else{var ac=$('#autochip');if(ac)ac.click()}}
+  else if(name==='RB'){if(padScope()===document.body)padTab(1);else{var nx=document.querySelector('[data-act="next"],[data-act="next-song"]');if(nx&&!nx.disabled)nx.click()}}
   else if(name==='START'){var go=document.querySelector('[data-act="newdeck-ok"],[data-act="newdeck-next"]');if(document.getElementById('vkb'))vkbKey('Done');else if(go&&go.offsetParent)go.click();else padPrimary()}
   else if(name==='SELECT'){var nw=document.querySelector('[data-act="ring-new"]');if(nw)nw.click()}
 }
@@ -3376,9 +3380,10 @@ document.addEventListener('click',function(e){if(window.Bus&&ROLE==='main'&&vkbT
 document.addEventListener('focusin',function(e){if(window.Bus&&ROLE==='main'&&vkbTextInput(e.target)){e.target.setAttribute('inputmode','none');e.target.readOnly=true;vkbOpen(e.target)}});
 /* the physical-button reminders: small badges on the buttons that have one */
 var BADGES=[
-  ['[data-act="close-radial"],[data-act="done"],[data-act="close-sheet"],[data-act="newdeck-cancel"],[data-act="newdeck-back"]','B'],
-  ['[data-act="next"],[data-act="next-song"],[data-act="tear"],[data-act="again"]','A'],
-  ['[data-act="toggle-play"]','X'],['#autochip','Y'],['[data-act="newdeck-ok"],[data-act="newdeck-next"]','Start'],['[data-act="ring-new"]','Sel']];
+  ['[data-act="close-radial"],[data-act="done"],[data-act="close-sheet"],[data-act="newdeck-cancel"],[data-act="newdeck-back"]','A'],
+  ['[data-act="next"],[data-act="next-song"]','R1'],
+  ['[data-act="tear"],[data-act="again"]','B'],
+  ['[data-act="toggle-play"]','Y'],['#autochip','L1'],['[data-act="ring-recycle"]','X'],['[data-act="newdeck-ok"],[data-act="newdeck-next"]','Start'],['[data-act="ring-new"]','Sel']];
 var badgeT=0;
 function badgeScan(){
   badgeT=0;
@@ -3386,13 +3391,13 @@ function badgeScan(){
   var old=document.querySelectorAll('[data-pad]');for(var i=0;i<old.length;i++)old[i].removeAttribute('data-pad');
   BADGES.forEach(function(r){var q=document.querySelectorAll(r[0]);for(var j=0;j<q.length;j++){if(!q[j].hasAttribute('data-pad'))q[j].setAttribute('data-pad',r[1])}});
   var ti=document.querySelectorAll('input[type=text],input[type=search]');for(var t=0;t<ti.length;t++){ti[t].setAttribute('inputmode','none');ti[t].readOnly=true}
-  var op=document.querySelector('#app [data-act="open-pack"]');if(op)op.setAttribute('data-pad','A');
+  var op=document.querySelector('#app [data-act="open-pack"]');if(op)op.setAttribute('data-pad','B');
 }
 if(window.Bus&&ROLE==='main'){
   new MutationObserver(function(){if(!badgeT)badgeT=requestAnimationFrame(badgeScan)}).observe(document.body,{childList:true,subtree:true});
 }
 function padBox(){
-  return '<div class="sync"><b>Controller</b><p class="syncmsg">D-pad or left stick moves between buttons. A selects, B goes back. X plays or stops the preview of the focused song, or hold a trigger to hear it while held. Y turns auto preview on or off. LB and RB switch tabs. Start taps the main button. Keyboard: arrow keys, Enter, Escape, X, Y, [ and ].</p></div>';
+  return '<div class="sync"><b>Controller</b><p class="syncmsg">D-pad or left stick moves between buttons. B (bottom button) selects, A goes back. Y plays or stops the preview, or hold a trigger to hear it while held. X recycles the song. R1 is next song or next card. L1 turns auto preview on or off while sorting. Outside sorting, L1 and R1 switch tabs. Select is new deck. Start taps the main button. Keyboard: arrow keys, Enter, Escape, X, Y, [ and ].</p></div>';
 }
 document.addEventListener('keydown',function(e){
   if(e.key==='Enter'&&(e.target.id==='deck-name'||e.target.id==='rsearch'||e.target.id==='dsearch')){e.target.blur()}
@@ -3474,7 +3479,7 @@ function busPush(){
 }
 window.__bus=function(raw){
   var m;try{m=JSON.parse(raw)}catch(e){return}
-  if(ROLE==='main'){if(m.t==='hello'){lastBus='';busPush()}}
+  if(ROLE==='main'){if(m.t==='hello'){document.body.classList.add('dual');lastBus='';busPush()}}
   else if(ROLE==='info'&&m.t==='state')infoRender(m);
 };
 function infoRender(m){
