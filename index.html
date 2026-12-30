@@ -592,7 +592,25 @@ function healPacks(){
     n+=b-p.ids.length;
     return p.ids.length>0;
   });
+  n+=tidyPacks();
   return n;
+}
+/* Small packs (under 5 songs) are pooled and regrouped into packs of 5; a leftover of 1 to 4 joins a pack so none ends above 8. Returned packs (ret) are left alone. */
+function tidyPacks(){
+  var small=S.packs.filter(function(p){return !p.ret&&p.ids.length<5});
+  if(small.length<2)return 0;
+  var pool=[];small.forEach(function(p){pool=pool.concat(p.ids)});
+  var keep=S.packs.filter(function(p){return small.indexOf(p)<0});
+  var made=[],ix=0;
+  small.sort(function(a,b){return a.id-b.id});
+  while(pool.length>=5){made.push({id:small[ix++].id,ids:pool.splice(0,5)})}
+  if(pool.length){
+    var t=made.concat(keep.filter(function(p){return !p.ret&&p.ids.length+pool.length<=8&&p.ids.length>=5})).sort(function(a,b){return a.ids.length-b.ids.length})[0];
+    if(t)t.ids=t.ids.concat(pool);
+    else made.push({id:small[ix++].id,ids:pool});
+  }
+  S.packs=keep.concat(made).sort(function(a,b){return a.id-b.id});
+  return small.length-made.length;
 }
 var S=load()||fresh();
 if(healPacks()&&ROLE!=='info'){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
