@@ -361,6 +361,8 @@ input.deckname{font:800 28px/1.1 var(--font-display);letter-spacing:-.015em;back
 .dupgh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
 .dupl .tt span{white-space:normal}
 .dupgh b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gp-on :focus{outline:3px solid #fff;outline-offset:2px;border-radius:10px}
+.gp-on input[type=range]:focus{outline-offset:6px}
 .rmens{display:flex;gap:4px;margin-left:auto}
 .rmen{border:1.5px solid hsl(var(--eh) 55% 45%);background:transparent;color:hsl(var(--eh) 80% 72%);border-radius:99px;font:700 11px/1 var(--font-mono);letter-spacing:.04em;padding:6px 9px;min-height:28px;white-space:nowrap}
 .rmen.on{background:hsl(var(--eh) 65% 55%);border-color:hsl(var(--eh) 65% 55%);color:#111}
@@ -843,7 +845,8 @@ function clipPlay(id){
     a.onended=function(){if(CLIP.tok===tok){CLIP.playing=false;updatePlayUi()}};
     a.onerror=function(){
       if(CLIP.tok!==tok)return;
-      clipStop();var e=ARTJ[id];if(e)delete e.p;if(SPX[id])delete SPX[id].p;
+      clipStop();if(!navigator.onLine){YTP.mode='synth';if(curCardId()===id)sndStart(id);return}
+      var e=ARTJ[id];if(e)delete e.p;if(SPX[id])delete SPX[id].p;
       if(curCardId()===id){YTP.mode='';pvStart(id)}
     };
     a.src=u;
@@ -941,9 +944,9 @@ function ytError(){
 }
 function pvStart(id){
   sndStop();
-  if(ST.full&&ytFullPlay(id,null)){setNote();updatePlayUi();return}
+  if(ST.full&&navigator.onLine&&ytFullPlay(id,null)){setNote();updatePlayUi();return}
   if(clipPlay(id)){updatePlayUi();setNote();return}
-  if(ytPlay(id)){setNote();updatePlayUi();return}
+  if(navigator.onLine&&ytPlay(id)){setNote();updatePlayUi();return}
   YTP.mode='synth';sndStart(id);setNote();
 }
 function placePlayer(){
@@ -963,22 +966,114 @@ function toggleAuto(){
   if(!ST.auto)sndStop();else if(id!==null&&revealed)pvStart(id);
 }
 
+/* ---------- offline: saved songs (covers and Apple clips) so packs can be sorted with no connection ---------- */
+var OKEY='crate-offline',MEDIA_CACHE='crate-media-v1';
+var OFFL={ids:{},t:0,busy:false,done:0,total:0,cancel:false,fail:0,cors:true,usage:null,clear:false};
+try{var oj=JSON.parse(localStorage.getItem(OKEY)||'null');if(oj&&oj.ids){OFFL.ids=oj.ids;OFFL.t=oj.t||0}}catch(e){}
+function offlineSave(){try{localStorage.setItem(OKEY,JSON.stringify({ids:OFFL.ids,t:OFFL.t}))}catch(e){}}
+function offlineNow(){return !navigator.onLine}
+function offOnly(){return offlineNow()||!!ST.offOnly}
+function songsSaved(){return Object.keys(OFFL.ids).length}
+function packClipped(p){return p.ids.every(function(id){return !!clipUrl(id)})}
+function packReady(p){return p.ids.every(function(id){return OFFL.ids[id]})}
+function packOk(p){return !offOnly()||(packClipped(p)&&packReady(p))}
+function coverUrl(id){var x=SPX[id];return x&&x.u?x.u:null}
+function mediaStore(url){
+  if(!window.caches)return Promise.resolve(false);
+  return caches.open(MEDIA_CACHE).then(function(c){
+    return c.match(url).then(function(m){
+      if(m)return true;
+      return fetch(url,{mode:'cors'}).then(function(r){if(!r.ok)throw 0;return c.put(url,r).then(function(){return true})}).catch(function(){
+        OFFL.cors=false;
+        return fetch(url,{mode:'no-cors'}).then(function(r2){return c.put(url,r2).then(function(){return true})}).catch(function(){return false});
+      });
+    });
+  }).catch(function(){return false});
+}
+function offlineSong(id){
+  var cu=clipUrl(id),pu=coverUrl(id);
+  return Promise.all([cu?mediaStore(cu):Promise.resolve(false),pu?mediaStore(pu):Promise.resolve(true)]).then(function(r){
+    if(r[0]){OFFL.ids[id]=1;return true}
+    return false;
+  });
+}
+function offlineCandidates(){
+  var c=S.packs.filter(function(p){return packClipped(p)&&!packReady(p)});
+  c.sort(function(a,b){return (b.ret?1:0)-(a.ret?1:0)});
+  return c;
+}
+function offlineGo(n){
+  if(OFFL.busy)return;
+  if(offlineNow()){toast('Connect to wifi first to save songs');return}
+  var packs=offlineCandidates().slice(0,n);
+  if(!packs.length){toast('Nothing new to save');return}
+  var q=[];packs.forEach(function(p){p.ids.forEach(function(id){if(!OFFL.ids[id])q.push(id)})});
+  OFFL.busy=true;OFFL.cancel=false;OFFL.done=0;OFFL.fail=0;OFFL.total=q.length;OFFL.cors=true;
+  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+  var next=0,active=0,tick=0;
+  function finish(){
+    OFFL.busy=false;OFFL.t=Date.now();offlineSave();offlineUsage();softRender();
+    toast(OFFL.cancel?'Stopped. '+OFFL.done+' songs saved':'Saved '+OFFL.done+' songs'+(OFFL.fail?' ('+OFFL.fail+' failed)':''));
+  }
+  function pump(){
+    while(active<3&&next<q.length&&!OFFL.cancel){
+      (function(id){
+        active++;
+        offlineSong(id).then(function(ok){OFFL[ok?'done':'fail']++}).then(function(){
+          active--;if(++tick%10===0){offlineSave();softRender()}
+          if(next>=q.length||OFFL.cancel){if(!active)finish()}else pump();
+        });
+      })(q[next++]);
+    }
+    if(!active&&next>=q.length&&OFFL.busy)finish();
+  }
+  softRender();pump();
+}
+function offlineUsage(){
+  try{if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(function(e){OFFL.usage=e.usage||0;if(ST.tab==='more')softRender()})}catch(e){}
+}
+function offlineClear(){
+  if(!OFFL.clear){OFFL.clear=true;softRender();setTimeout(function(){OFFL.clear=false;softRender()},4000);return}
+  OFFL.clear=false;OFFL.ids={};OFFL.t=0;offlineSave();
+  if(window.caches)caches.delete(MEDIA_CACHE).then(function(){offlineUsage();softRender();toast('Offline songs removed')});
+}
+function mb(n){return n<1048576?Math.round(n/1024)+' KB':(n/1048576).toFixed(n<1e8?1:0)+' MB'}
+function offlineBox(){
+  var cand=offlineCandidates(),ready=S.packs.filter(function(p){return packClipped(p)&&packReady(p)}).length,clipped=S.packs.filter(packClipped).length;
+  var body;
+  if(OFFL.busy){
+    body='<p class="syncmsg">Saving songs... '+(OFFL.done+OFFL.fail)+' of '+OFFL.total+'. Keep this page open.</p><div class="row"><button class="btn" data-act="off-cancel">Stop</button></div>';
+  }else{
+    body='<p class="syncmsg">'+ready+' of '+S.packs.length+' sealed packs can be opened with no connection ('+songsSaved()+' songs saved'+(OFFL.usage!==null?', '+mb(OFFL.usage)+' used':'')+'). '
+      +clipped+' packs have clips for every song; packs with a song that has no Apple clip are left out because YouTube needs a connection.</p>'
+      +(OFFL.cors?'':'<p class="syncmsg bad">Apple did not allow normal saving, so clips were stored in a heavier way. It still works offline but uses more space.</p>')
+      +'<div class="row">'+[10,25,50,9999].map(function(n){var k=Math.min(n,cand.length);return '<button class="btn'+(n===25?' primary':'')+'" data-act="off-go" data-n="'+n+'"'+(k?'':' disabled')+'>'+(n===9999?'All ('+cand.length+')':n+' packs')+'</button>'}).join('')+'</div>'
+      +'<div class="row"><button class="btn'+(ST.offOnly?' primary':'')+'" data-act="off-only">'+(offOnly()?'Only offline packs: on':'Only offline packs: off')+'</button>'
+      +(songsSaved()?'<button class="btn ghost" data-act="off-clear">'+(OFFL.clear?'Sure? Tap again':'Remove saved songs')+'</button>':'')+'</div>'
+      +(offlineNow()?'<p class="syncmsg">You are offline. Saving needs a connection.</p>':'');
+  }
+  return '<div class="sync"><b>Take offline</b>'+body+'</div>';
+}
+window.addEventListener('online',function(){render()});window.addEventListener('offline',function(){render()});
+if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
+try{ST.offOnly=localStorage.getItem('crate-offonly')==='1'}catch(e){}
+
 /* ---------- views ---------- */
 /* One random sealed pack is shown at a time. It stays put while you look at the tab and is picked again on a fresh visit. */
 function pickedPack(){
   if(!S.packs.length&&heldList().length)releaseHeld(true);
   if(!S.packs.length){ST.pick=null;return null}
-  var p=ST.pick&&S.packs.find(function(x){return x.id===ST.pick});
+  var p=ST.pick&&S.packs.find(function(x){return x.id===ST.pick&&packOk(x)});
   if(!p){p=choosePack();if(!p){ST.pick=null;return null}ST.pick=p.id}
   return p;
 }
 function viewPacks(){
   var n=S.packs.length,pk=pickedPack();
   var packs=pk?'<button class="pack big" data-act="open-pack" data-id="'+pk.id+'" aria-label="Open pack number '+pk.id+'">'+packHtml(pk)+'</button>':'';
-  var bad=SYNC.state==='error'?'<p class="syncmsg bad" style="margin:0 0 10px">'+esc(SYNC.msg||'Could not read your sheet.')+' See More.</p>':'';
+  var bad=SYNC.state==='error'&&navigator.onLine?'<p class="syncmsg bad" style="margin:0 0 10px">'+esc(SYNC.msg||'Could not read your sheet.')+' See More.</p>':'';
   return cloudBar()+'<h2 class="h2">Packs</h2>'
-    +'<p class="sub">'+(n?n+' sealed '+(n===1?'pack':'packs')+'. Tap the pack to open it.':'No sealed packs right now. New songs from your sheet show up here as packs.')+(heldList().length?' '+heldList().length+(heldList().length===1?' recycled song is':' recycled songs are')+' resting and will come back.':'')+'</p>'
-    +bad+(n?'<div class="packone">'+packs+'</div>':'')+spotBox();
+    +'<p class="sub">'+(offOnly()&&n?(S.packs.filter(packOk).length?S.packs.filter(packOk).length+' of '+n+' packs are saved for offline. Tap the pack to open it.':'No saved packs left for offline. On wifi, open More and tap Take offline.'):n?n+' sealed '+(n===1?'pack':'packs')+'. Tap the pack to open it.':'No sealed packs right now. New songs from your sheet show up here as packs.')+(heldList().length?' '+heldList().length+(heldList().length===1?' recycled song is':' recycled songs are')+' resting and will come back.':'')+'</p>'
+    +bad+(pk?'<div class="packone">'+packs+'</div>':'')+spotBox();
 }
 function spotBox(){
   if(!SPOT.length)return '';
@@ -988,7 +1083,7 @@ function spotBox(){
 function viewMore(){
   return '<h2 class="h2">More</h2>'
     +'<p class="sub">Library sync, backups and reset.</p>'
-    +cloudBox()+qsBox()+dupeBox()+junkBox()+syncBox()+backupBox()
+    +cloudBox()+offlineBox()+padBox()+qsBox()+dupeBox()+junkBox()+syncBox()+backupBox()
     +'<div><button class="linkbtn" data-act="reset">'+(ST.confirmReset?'Tap again to clear all cards, decks and packs on this device':'Start over on this device')+'</button></div>';
 }
 function ago(ms){
@@ -1108,9 +1203,147 @@ document.addEventListener('change',function(e){
   r.readAsText(f);
 });
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+/*MERGE-START*/
+/* Cloud merge: when this device and the cloud both changed, combine them instead of picking one.
+   B is the compact snapshot from the last time both agreed (baseOf), L is this device, R is the cloud copy.
+   Sets (owned, junk, packs) keep what either side added and drop what either side removed. A song moved to a different
+   deck on one side follows that move; if both moved it differently this device wins. */
+function baseOf(st){
+  var a={},d={},p={};
+  st.decks.forEach(function(k){var m={};Object.keys(k).forEach(function(f){if(f!=='ids')m[f]=k[f]});d[k.id]=JSON.stringify(m);k.ids.forEach(function(i){a[i]=k.id})});
+  st.packs.forEach(function(k){p[k.id]=k.ids.slice()});
+  return {o:Object.keys(st.owned||{}),a:a,d:d,p:p,j:Object.keys(st.junk||{})};
+}
+function mergeStates(B,L,R){
+  function toSet(arr){var o={};(arr||[]).forEach(function(x){o[x]=1});return o}
+  function set3(b,l,r){
+    var bs=b?toSet(b):null,ls=toSet(l),rs=toSet(r),out={};
+    Object.keys(ls).concat(Object.keys(rs)).forEach(function(x){
+      if(bs&&bs[x]&&(!ls[x]||!rs[x]))return;
+      out[x]=1});
+    return out;
+  }
+  function overlap(a,b){var s=toSet(a);return b.some(function(x){return s[x]})}
+  var M=JSON.parse(JSON.stringify(Object.assign({},R,L))),conf=0;
+  var Lj=Object.keys(L.junk||{}),Rj=Object.keys(R.junk||{});
+  var junk=set3(B&&B.j,Lj,Rj);
+  M.junk={};Object.keys(junk).forEach(function(x){M.junk[x]=(L.junk&&L.junk[x])||(R.junk&&R.junk[x])||1});
+  var own=set3(B&&B.o,Object.keys(L.owned||{}),Object.keys(R.owned||{}));
+  M.owned={};Object.keys(own).forEach(function(x){if(!junk[x])M.owned[x]=(L.owned&&L.owned[x])||(R.owned&&R.owned[x])||{n:0}});
+  M.seen=Object.assign({},R.seen||{},L.seen||{});
+  M.songs=Object.assign({},R.songs||{},L.songs||{});
+  /* decks: same id with the same name or shared songs is the same deck, otherwise a clash (both made a new deck with the same number) */
+  var nid=Math.max(L.nid||1,R.nid||1);
+  var Ld={},Rd={};L.decks.forEach(function(k){Ld[k.id]=k});R.decks.forEach(function(k){Rd[k.id]=k});
+  var remap={};
+  R.decks.forEach(function(k){
+    var l=Ld[k.id];if(!l)return;
+    if(B&&B.d[k.id]!==undefined)return;
+    if(l.name===k.name||overlap(l.ids,k.ids))return;
+    remap[k.id]=nid++;
+  });
+  function rid(i){return remap[i]!==undefined?remap[i]:i}
+  var Lassign={},Rassign={};
+  L.decks.forEach(function(k){k.ids.forEach(function(i){Lassign[i]=k.id})});
+  R.decks.forEach(function(k){k.ids.forEach(function(i){Rassign[i]=rid(k.id)})});
+  var decks=[],did={},Rfd={};
+  R.decks.forEach(function(k){Rfd[rid(k.id)]=k});
+  function mj(x){var m={};Object.keys(x).forEach(function(f){if(f!=='ids')m[f]=x[f]});return JSON.stringify(m)}
+  function addDeck(id){
+    if(did[id])return;
+    var l=Ld[id],r=Rfd[id];
+    if(B&&B.d[id]!==undefined&&(!l||!r))return;
+    var src=l||r;
+    if(l&&r&&B&&B.d[id]!==undefined){var ml=mj(l),mr=mj(r),mb=B.d[id];src=ml!==mb?l:(mr!==mb?r:l)}
+    var nk={};Object.keys(src).forEach(function(f){if(f!=='ids')nk[f]=src[f]});
+    nk.id=id;nk.ids=[];did[id]=nk;decks.push(nk);
+  }
+  L.decks.forEach(function(k){addDeck(k.id)});
+  R.decks.forEach(function(k){addDeck(rid(k.id))});
+  var assign={},all=Object.keys(Lassign).concat(Object.keys(Rassign));
+  all.forEach(function(x){
+    if(assign[x]!==undefined||junk[x])return;
+    var dl=Lassign[x],dr=Rassign[x],db=B?B.a[x]:undefined;
+    var cl=dl!==db,cr=dr!==db,v;
+    if(dl===dr)v=dl;
+    else if(cl&&!cr)v=dl;
+    else if(cr&&!cl)v=dr;
+    else{v=dl!==undefined?dl:dr;if(dl!==undefined&&dr!==undefined)conf++}
+    if(v!==undefined&&did[v])assign[x]=v;else assign[x]=null;
+  });
+  function fill(list,isR){
+    list.forEach(function(k){
+      var id=isR?rid(k.id):k.id,t=did[id];if(!t)return;
+      k.ids.forEach(function(x){
+        if(assign[x]===id&&t.ids.indexOf(x)<0){t.ids.push(x);if(!M.owned[x]&&!junk[x])M.owned[x]={n:(M.seq||0)}}
+      });
+    });
+  }
+  fill(L.decks,false);fill(R.decks,true);
+  M.decks=decks;
+  /* packs */
+  var Lp={},Rp={};L.packs.forEach(function(k){Lp[k.id]=k});R.packs.forEach(function(k){Rp[k.id]=k});
+  var premap={};
+  R.packs.forEach(function(k){var l=Lp[k.id];if(!l)return;if(B&&B.p[k.id]!==undefined)return;if(overlap(l.ids,k.ids))return;premap[k.id]=nid++});
+  var inDeck={};decks.forEach(function(k){k.ids.forEach(function(x){inDeck[x]=1})});
+  var Rfp={};R.packs.forEach(function(k){Rfp[premap[k.id]!==undefined?premap[k.id]:k.id]=k});
+  var seenP={},packs=[],pdone={};
+  function addPack(id){
+    if(pdone[id])return;pdone[id]=1;
+    var l=Lp[id],r=Rfp[id];
+    if(B&&B.p[id]!==undefined&&(!l||!r))return;
+    var ids=[];
+    [l,r].forEach(function(k){if(k)k.ids.forEach(function(x){if(!M.owned[x]&&!junk[x]&&!inDeck[x]&&!seenP[x]&&ids.indexOf(x)<0)ids.push(x)})});
+    if(!ids.length)return;
+    ids.forEach(function(x){seenP[x]=1});
+    var np={id:id,ids:ids};if((l&&l.ret)||(r&&r.ret))np.ret=1;packs.push(np);
+  }
+  L.packs.forEach(function(k){addPack(k.id)});
+  Object.keys(Rfp).forEach(function(id){addPack(+id)});
+  M.packs=packs;
+  decks.concat(packs).forEach(function(k){if(k.id>=nid)nid=k.id+1});
+  M.nid=nid;
+  M.seq=Math.max(L.seq||0,R.seq||0);M.opened=Math.max(L.opened||0,R.opened||0);
+  if(L.moodv||R.moodv)M.moodv=Math.max(L.moodv||0,R.moodv||0);
+  M.lroll=Math.max(L.lroll||0,R.lroll||0);
+  M.lcool=Object.assign({},R.lcool||{},L.lcool||{});Object.keys(R.lcool||{}).forEach(function(k){if((R.lcool[k]||0)>(M.lcool[k]||0))M.lcool[k]=R.lcool[k]});
+  M.dupeok=Object.assign({},R.dupeok||{},L.dupeok||{});
+  if(R.roads||L.roads){
+    var rr={},ro=[];(L.roads||[]).forEach(function(r){rr[r.id]=1;ro.push(r)});
+    (R.roads||[]).forEach(function(r){if(!rr[r.id]){var c=JSON.parse(JSON.stringify(r));if(c.decks)c.decks=c.decks.map(rid);ro.push(c)}});
+    M.roads=ro;
+  }
+  M.__conf=conf;
+  return M;
+}
+/*MERGE-END*/
+
 /* ---------- cloud sync: progress saved to a hidden tab of your sheet through a small Google Apps Script ---------- */
 var CKEY='crate-digger-cloud',CMKEY='crate-digger-cloudmeta';
 var CLOUD={cfg:null,meta:{rev:0,t:0,dev:'',dirty:false},dirty:false,busy:false,state:'off',msg:'',at:0,timer:null,applying:false,seq:0,conflict:null,paused:false,lastPull:0};
+var BKEY='crate-digger-base';
+function saveBase(b){try{localStorage.setItem(BKEY,JSON.stringify(b||baseOf(S)))}catch(e){}}
+function loadBase(){try{return JSON.parse(localStorage.getItem(BKEY)||'null')}catch(e){return null}}
+function cloudMerge(j){
+  var R;try{R=JSON.parse(j.data)}catch(e){return false}
+  if(!validState(R))return false;
+  var M;try{M=mergeStates(loadBase(),S,R)}catch(e){return false}
+  var conf=M.__conf||0;delete M.__conf;
+  if(!validState(M))return false;
+  try{localStorage.setItem('crate-digger-premerge',JSON.stringify(S))}catch(e){}
+  normMoods(M);
+  CLOUD.applying=true;
+  sndStop();ST.open=null;ST.radial=null;ST.rq='';ST.rmood=null;ST.ren=null;ST.rvib=null;ST.deckId=null;ST.roadId=null;ST.sheet=null;
+  S=M;SONGS=S.songs;artCache={};planCache={};
+  if(rowsCache)mergeRows(rowsCache);
+  save();
+  CLOUD.applying=false;
+  CLOUD.meta.rev=j.rev;CLOUD.meta.t=j.t;CLOUD.dirty=true;CLOUD.paused=false;CLOUD.conflict=null;cloudMetaSave();
+  closeConflict();CLOUD.state='idle';renderOverlay();render();
+  toast('Merged this device with the cloud'+(conf?' ('+conf+(conf===1?' song was':' songs were')+' moved differently, kept this device\'s choice)':''));
+  cloudPush();
+  return true;
+}
 function cloudMetaSave(){CLOUD.meta.dirty=CLOUD.dirty;try{localStorage.setItem(CMKEY,JSON.stringify(CLOUD.meta))}catch(e){}}
 function cloudLoad(){
   try{CLOUD.cfg=JSON.parse(localStorage.getItem(CKEY)||'null')}catch(e){}
@@ -1155,10 +1388,10 @@ function cloudRetry(){clearTimeout(CLOUD.timer);CLOUD.timer=setTimeout(function(
 function cloudPush(force,keep){
   if(!CLOUD.cfg||CLOUD.busy||(CLOUD.paused&&!force))return Promise.resolve();
   if(!CLOUD.dirty&&!force)return Promise.resolve();
-  CLOUD.busy=true;CLOUD.state='saving';var seq=CLOUD.seq;
+  CLOUD.busy=true;CLOUD.state='saving';var seq=CLOUD.seq,snap=baseOf(S);
   return cloudPost({token:CLOUD.cfg.token,base:CLOUD.meta.rev,force:!!force,device:CLOUD.meta.dev,t:Date.now(),data:JSON.stringify(S)},keep).then(function(j){
     CLOUD.busy=false;CLOUD.paused=false;
-    CLOUD.meta.rev=j.rev;CLOUD.meta.t=j.t;CLOUD.at=Date.now();
+    CLOUD.meta.rev=j.rev;CLOUD.meta.t=j.t;CLOUD.at=Date.now();saveBase(snap);
     if(CLOUD.seq===seq)CLOUD.dirty=false;
     cloudMetaSave();CLOUD.state='ok';CLOUD.msg='';
     if(CLOUD.dirty)cloudDirty();
@@ -1166,7 +1399,7 @@ function cloudPush(force,keep){
   },function(e){
     CLOUD.busy=false;
     if(e&&e.code==='conflict'){
-      cloudGet().then(function(j){CLOUD.conflict=j;showConflict()},function(e2){CLOUD.state='err';CLOUD.msg=cloudErr(e2);softRender();cloudRetry()});
+      cloudGet().then(function(j){if(!cloudMerge(j)){CLOUD.conflict=j;showConflict()}},function(e2){CLOUD.state='err';CLOUD.msg=cloudErr(e2);softRender();cloudRetry()});
       return;
     }
     CLOUD.state='err';CLOUD.msg=cloudErr(e);softRender();
@@ -1182,10 +1415,10 @@ function cloudPull(){
       if(hasProgress()){CLOUD.dirty=true;cloudMetaSave();return cloudPush(true)}
       CLOUD.state='ok';softRender();return;
     }
-    if((j.rev||0)===CLOUD.meta.rev){CLOUD.state='ok';softRender();if(CLOUD.dirty)return cloudPush();return}
+    if((j.rev||0)===CLOUD.meta.rev){CLOUD.state='ok';if(!CLOUD.dirty&&!loadBase())saveBase();softRender();if(CLOUD.dirty)return cloudPush();return}
     if(!CLOUD.dirty||!hasProgress()){applyRemote(j);return}
     if(CLOUD.paused){softRender();return}
-    CLOUD.conflict=j;showConflict();
+    if(!cloudMerge(j)){CLOUD.conflict=j;showConflict()}
   },function(e){
     CLOUD.busy=false;CLOUD.state='err';CLOUD.msg=cloudErr(e);softRender();
   });
@@ -1201,7 +1434,7 @@ function applyRemote(j){
   if(rowsCache)mergeRows(rowsCache);
   save();
   CLOUD.applying=false;
-  CLOUD.meta.rev=j.rev;CLOUD.meta.t=j.t;CLOUD.dirty=false;CLOUD.paused=false;cloudMetaSave();
+  CLOUD.meta.rev=j.rev;CLOUD.meta.t=j.t;CLOUD.dirty=false;CLOUD.paused=false;cloudMetaSave();saveBase();
   CLOUD.state='ok';CLOUD.at=Date.now();
   renderOverlay();render();toast('Loaded your latest progress from the cloud');
   return true;
@@ -1225,7 +1458,8 @@ function cloudBar(){
   var c=CLOUD;
   if(!c.cfg)return '<div class="cbar"><span>Cloud sync is off</span><button class="btn" data-act="tab" data-tab="more">Set up</button></div>';
   var bad=false,msg;
-  if(c.state==='saving')msg='Saving...';
+  if(!navigator.onLine)msg=c.dirty?'Offline. Changes are saved here and will sync when you reconnect.':'Offline';
+  else if(c.state==='saving')msg='Saving...';
   else if(c.state==='checking')msg='Checking the cloud...';
   else if(c.state==='err'){bad=true;msg=c.msg}
   else if(c.state==='conflict'){bad=true;msg='Versions differ. Tap Sync now.'}
@@ -2329,7 +2563,8 @@ function releaseHeld(force){
 function choosePack(){
   if(!S.packs.length)releaseHeld(true);
   if(!S.packs.length)return null;
-  var r=S.packs.filter(function(p){return p.ret}),pool=r.length?r:S.packs;
+  var base=S.packs.filter(packOk);if(!base.length)return null;
+  var r=base.filter(function(p){return p.ret}),pool=r.length?r:base;
   return pool[Math.floor(Math.random()*pool.length)];
 }
 /* Junk: songs you no longer listen to. They leave your cards and decks but stay marked as seen, so they never come back as packs. */
@@ -2741,6 +2976,10 @@ document.addEventListener('click',function(e){
       cid=curCardId();
       if(cid!==null){junkSong(cid);toast('Moved to Junk');finishCard('junked')}
       break;
+    case 'off-go':offlineGo(+t.dataset.n);break;
+    case 'off-cancel':OFFL.cancel=true;break;
+    case 'off-only':ST.offOnly=!ST.offOnly;try{localStorage.setItem('crate-offonly',ST.offOnly?'1':'0')}catch(e){}ST.pick=null;render();break;
+    case 'off-clear':offlineClear();break;
     case 'dupe-open':ST.sheet={type:'dupes'};renderSheet(true);break;
     case 'dupe-junk':if(SONGS[sid]){junkSong(sid);renderSheet();render();toast('Moved to Junk')}break;
     case 'dupe-ok':if(!S.dupeok)S.dupeok={};S.dupeok[t.dataset.k]=1;save();renderSheet();render();break;
@@ -2885,6 +3124,139 @@ document.addEventListener('change',function(e){
   else if(e.target.id==='dsort'){try{localStorage.setItem('crate-dsort',e.target.value)}catch(x){}render()}
   else if(e.target.id==='rmood'){ST.rvib=+e.target.value;var rc=curCardId();if(rc)fillRing(rc,false)}
 });
+/* ---------- controller and keyboard: D-pad or stick moves between buttons, A selects, B goes back ---------- */
+var PAD={on:false,held:{},at:{},prev:{},rt:false};
+function padScope(){
+  var sh=$('#layer-sheet'),ov=$('#layer-open');
+  var shOn=sh&&sh.firstElementChild,ovOn=ov&&ov.firstElementChild;
+  if(shOn&&(!ovOn||sh.classList.contains('above')))return sh;
+  if(ovOn)return ov;
+  return document.body;
+}
+function padItems(root){
+  var out=[],q=root.querySelectorAll('button,[data-act],input,select,textarea,a[href]');
+  for(var i=0;i<q.length;i++){
+    var e=q[i];
+    if(e.disabled||e.hidden||e.type==='hidden'||e.classList.contains('sheet-bg')||e.getAttribute('aria-hidden')==='true')continue;
+    if(root===document.body&&e.closest('#layer-sheet,#layer-open'))continue;
+    var r=e.getBoundingClientRect();if(r.width<4||r.height<4)continue;
+    var cs=getComputedStyle(e);if(cs.visibility==='hidden'||cs.display==='none')continue;
+    /* a wrapper that only holds real buttons is skipped, the buttons are the targets */
+    if(e.tagName!=='BUTTON'&&e.tagName!=='INPUT'&&e.tagName!=='A'&&e.querySelector('button'))continue;
+    out.push(e);
+  }
+  return out;
+}
+function padFocus(e){
+  if(!e)return;
+  if(!e.hasAttribute('tabindex')&&e.tagName!=='BUTTON'&&e.tagName!=='INPUT'&&e.tagName!=='A')e.setAttribute('tabindex','-1');
+  try{e.focus({preventScroll:true})}catch(x){}
+  try{e.scrollIntoView({block:'nearest',inline:'nearest'})}catch(x){}
+}
+function padMove(dir){
+  document.body.classList.add('gp-on');
+  var root=padScope(),items=padItems(root),cur=document.activeElement;
+  if(!cur||cur===document.body||items.indexOf(cur)<0){
+    var first=root.querySelector('.btn.primary:not([disabled]),[data-act=open-pack]');
+    if(!first||items.indexOf(first)<0)first=items.filter(function(e){return !e.closest('.tabs')})[0]||items[0];
+    padFocus(first);return;
+  }
+  var cr=cur.getBoundingClientRect(),cx=cr.left+cr.width/2,cy=cr.top+cr.height/2,best=null,bs=1e9;
+  items.forEach(function(e){
+    if(e===cur)return;
+    var r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,dx=x-cx,dy=y-cy,main,cross;
+    if(dir==='right'){if(r.left<cr.right-cr.width*.5&&dx<=2)return;main=dx;cross=dy}
+    else if(dir==='left'){if(r.right>cr.left+cr.width*.5&&dx>=-2)return;main=-dx;cross=dy}
+    else if(dir==='down'){if(dy<=2)return;main=dy;cross=dx}
+    else{if(dy>=-2)return;main=-dy;cross=dx}
+    if(main<=0)return;
+    var sc=main+Math.abs(cross)*2.2;
+    if(sc<bs){bs=sc;best=e}
+  });
+  if(best)padFocus(best);
+  else if(dir==='down')window.scrollBy(0,140);
+  else if(dir==='up')window.scrollBy(0,-140);
+}
+function padSongId(){
+  var a=document.activeElement,h=a&&a.closest&&a.closest('[data-id]'),id=h?h.dataset.id:null;
+  if(id&&SONGS[id])return id;
+  var c=curCardId();return c!==null&&SONGS[c]?c:null;
+}
+function padPreview(toggle){
+  var id=padSongId();if(id===null)return;
+  if(toggle&&isPlaying()&&(CLIP.id===id||snd.id===id||YTP.id===id)){sndStop();updatePlayUi();return}
+  sndStop();if(!clipPlay(id))sndStart(id);updatePlayUi();
+  var o=SONGS[id];if(o)toast(o.t+' · '+o.a);
+}
+function padClick(){
+  var a=document.activeElement;
+  if(a&&a!==document.body){if(a.tagName==='INPUT'&&a.type==='range')return;a.click();return}
+}
+function padBack(){document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))}
+function padTab(d){
+  if(padScope()!==document.body)return;
+  var tabs=[].slice.call(document.querySelectorAll('.tabs [data-tab]')),i=tabs.findIndex(function(t){return t.dataset.tab===ST.tab});
+  if(!tabs.length)return;var n=tabs[(i+d+tabs.length)%tabs.length];n.click();
+  setTimeout(function(){var f=document.querySelector('.tabs .tab.on')||n;padFocus(f)},30);
+}
+function padPrimary(){var r=padScope(),b=r.querySelector('.btn.primary:not([disabled])');if(b)b.click()}
+function padRange(d){
+  var a=document.activeElement;if(!a||a.tagName!=='INPUT'||a.type!=='range')return false;
+  var st=+a.step||1,step=Math.max(st*5,(+a.max-+a.min)/10);
+  a.value=Math.max(+a.min,Math.min(+a.max,+a.value+d*step));
+  a.dispatchEvent(new Event('input',{bubbles:true}));a.dispatchEvent(new Event('change',{bubbles:true}));return true;
+}
+function padPress(name){
+  if(name==='left'||name==='right'){if(padRange(name==='right'?1:-1)){document.body.classList.add('gp-on');return}}
+  if(name==='up'||name==='down'||name==='left'||name==='right')padMove(name);
+  else if(name==='A'){document.body.classList.add('gp-on');padClick()}
+  else if(name==='B')padBack();
+  else if(name==='X')padPreview(true);
+  else if(name==='Y'){var c=$('#autochip');if(c)c.click()}
+  else if(name==='LB')padTab(-1);
+  else if(name==='RB')padTab(1);
+  else if(name==='START')padPrimary();
+}
+var PADMAP={0:'A',1:'B',2:'X',3:'Y',4:'LB',5:'RB',9:'START',12:'up',13:'down',14:'left',15:'right'};
+function padPoll(){
+  var gps=navigator.getGamepads?navigator.getGamepads():[],now=Date.now(),down={},rt=false;
+  for(var g=0;g<gps.length;g++){
+    var gp=gps[g];if(!gp||!gp.connected)continue;
+    Object.keys(PADMAP).forEach(function(b){var btn=gp.buttons[b];if(btn&&(btn.pressed||btn.value>.6))down[PADMAP[b]]=1});
+    var ax=gp.axes||[];
+    if(ax[0]>.6)down.right=1;if(ax[0]<-.6)down.left=1;if(ax[1]>.6)down.down=1;if(ax[1]<-.6)down.up=1;
+    [6,7].forEach(function(b){var t=gp.buttons[b];if(t&&(t.pressed||t.value>.5))rt=true});
+  }
+  Object.keys(down).forEach(function(k){
+    var repeat=(k==='up'||k==='down'||k==='left'||k==='right');
+    if(!PAD.held[k]){PAD.held[k]=1;PAD.at[k]=now+(repeat?350:0);padPress(k)}
+    else if(repeat&&now>=PAD.at[k]){PAD.at[k]=now+120;padPress(k)}
+  });
+  Object.keys(PAD.held).forEach(function(k){if(!down[k])delete PAD.held[k]});
+  if(rt&&!PAD.rt){PAD.rt=true;document.body.classList.add('gp-on');padPreview(false)}
+  else if(!rt&&PAD.rt){PAD.rt=false;sndStop();updatePlayUi()}
+  requestAnimationFrame(padPoll);
+}
+if(navigator.getGamepads)requestAnimationFrame(padPoll);
+document.addEventListener('pointerdown',function(){document.body.classList.remove('gp-on')},true);
+document.addEventListener('keydown',function(e){
+  var t=e.target,tag=t&&t.tagName,txt=tag==='TEXTAREA'||tag==='SELECT'||(tag==='INPUT'&&t.type!=='range'&&t.type!=='button'&&t.type!=='checkbox');
+  if(txt||e.ctrlKey||e.metaKey||e.altKey)return;
+  var d={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];
+  if(d){e.preventDefault();padPress(d);return}
+  if(e.key==='Enter'||e.key===' '){
+    if(tag==='BUTTON'||tag==='INPUT'||tag==='A')return;
+    if(t&&t.hasAttribute&&t.hasAttribute('data-act')){e.preventDefault();t.click()}
+    return;
+  }
+  if(e.key==='x'||e.key==='X'){padPreview(true);return}
+  if(e.key==='y'||e.key==='Y'){var c=$('#autochip');if(c)c.click();return}
+  if(e.key==='['){padTab(-1);return}
+  if(e.key===']'){padTab(1)}
+});
+function padBox(){
+  return '<div class="sync"><b>Controller</b><p class="syncmsg">D-pad or left stick moves between buttons. A selects, B goes back. X plays or stops the preview of the focused song, or hold a trigger to hear it while held. Y turns auto preview on or off. LB and RB switch tabs. Start taps the main button. Keyboard: arrow keys, Enter, Escape, X, Y, [ and ].</p></div>';
+}
 document.addEventListener('keydown',function(e){
   if(e.key==='Enter'&&(e.target.id==='deck-name'||e.target.id==='rsearch'||e.target.id==='dsearch')){e.target.blur()}
   if(e.key==='Escape'&&e.target.id==='dsearch'&&e.target.value){e.target.value='';ST.dq='';filterDecks();return}

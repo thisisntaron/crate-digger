@@ -28,6 +28,7 @@ Design language: dark theme, generated "sleeve" art per genre when no real cover
 
 ```
 index.html            The entire app: HTML, CSS and JavaScript in one file (about 190 KB)
+sw.js                 Service worker: app shell cache and offline media (section 4.11)
 manifest.webmanifest  PWA manifest (name, colours, icons)
 README.md             This file
 .gitignore            __pycache__ and *.pyc only
@@ -190,6 +191,15 @@ Order of preference for a song snippet: Apple clip (`p` in data/spotify.json or 
 * **Backup**: More tab saves `crate-digger-backup.json` (the whole state `S` plus metadata) and can load one. On iOS it uses the share sheet; elsewhere it overwrites in place when the browser allows.
 * **Cloud sync**: optional. The user pastes `cloud/cloud-sync.gs` (or `cloud/cloud-sync-multi.gs` for several people) into the sheet's Apps Script, deploys it as a Web app (execute as me, access anyone), and enters the Web app URL and a secret word in the app. The script stores the save in a hidden tab (`Crate Digger Save`) split into 40,000 character cells. It has revision numbers and the app prompts on conflict. The secret word and the Web app URL are **not** in the repo and must never be committed or pasted into chat. If lost, redeploy the script and set a new secret.
 
+* **Merge, not overwrite**: when this device and the cloud both changed (push rejected, or pull finds both sides moved), `cloudMerge` does a 3-way merge instead of asking which side wins. The base is the snapshot taken after the last successful sync (`crate-digger-base`, from `baseOf`). `mergeStates(B,L,R)` keeps what either side added and drops what either side removed (no base means a plain union). A deck id clash is remapped; a song moved on both sides goes where this device put it; junk wins; nid, seq, opened, moodv, lroll and lcool take the max. The pre-merge local copy is kept in `crate-digger-premerge`. `showConflict` is only the fallback if the merge throws.
+
+### 4.11 Offline mode, controller and Duo support
+
+* **Installable offline app**: `sw.js` caches the shell (index.html, listen.html, manifest, icons) with network-first (4 s timeout) and cache fallback. Needs one online visit, then Add to Home screen / install. Media cache `crate-media-v1` is never versioned so app updates do not wipe it.
+* **Take offline** (More tab): downloads Apple 30 s clips and covers into the media cache for packs where EVERY song has a clip (no YouTube offline). Chips 10 / 25 / 50 / All, Stop, "Only offline packs" toggle (`crate-offonly`), and "Remove saved songs". While offline (or with the toggle on) `choosePack` only picks saved packs. Roughly half of all sealed packs are fully clipped. Cover and clip hosts (itunes.apple.com, mzstatic.com) are served from the media cache only; the CORS download is tried first and an opaque no-cors copy is the fallback (cannot be range-seeked as well).
+* **Controller / keyboard** (`PAD`, `padPress`): D-pad or left stick moves focus between buttons by position, A clicks, B or Escape goes back, X plays or stops the focused song (or the current card), a trigger previews while held, Y toggles auto preview, LB / RB switch tabs, Start taps the main button. Left / right on a slider changes it. Keyboard equivalents: arrows, Enter, Escape, X, Y, `[` and `]`. A `.gp-on` class (removed on any pointer press) shows a white focus ring. Listed on the More tab.
+* **Phase 2 (planned)**: native Android wrapper (APK built by GitHub Actions) for the Retroid Pocket Duo's two screens: card, art and clip on top, deck picker below.
+
 ### 4.10 Genres (`GEN`)
 
 20 genres, each with a hue, a motif for generated art, and synth parameters (scale, bpm, instruments, drum patterns):
@@ -340,6 +350,7 @@ These are Aaron's standing preferences for how the work is done:
 
 ## 12. Changelog (high level)
 
+* Offline mode (service worker, Take offline), 3-way cloud merge, controller and keyboard navigation (Phase 1 for the Retroid Pocket Duo).
 * Duplicate check (More tab review list, `tools/dupe_check.py` in the update run).
 * Angry merged into Angsty; Any vibe picks the vibe first; sort screen Recommended bar is now energy chips plus a vibe slider, energy first.
 * Core app: packs, sort, decks, one deck per song, synth previews, Apple clips, YouTube snippets.
