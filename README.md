@@ -389,3 +389,4 @@ These are Aaron's standing preferences for how the work is done:
 * Add songs list is ordered by closeness to the open deck: same artist, similar bands (artists already placed in the same other decks as this deck's artists), same genre, everything else (`addRelevance`). Search keeps the same order without headers.
 
 `git log` has the full history (about 105 commits).
+- Safety sweep (`healPacks`): on load, after every sheet or cloud merge, any song already in a deck, owned or junk is dropped from packs.

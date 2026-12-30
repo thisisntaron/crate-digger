@@ -581,7 +581,21 @@ function load(){
   return null;
 }
 function save(){if(ROLE==='info')return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(typeof cloudDirty==='function')cloudDirty();if(typeof busPush==='function')busPush()}
+/* Safety sweep: a song that is already in a deck, owned or junk never belongs in a pack. Returns how many were removed. */
+function healPacks(){
+  if(!S||!S.packs)return 0;
+  var inD={},n=0;
+  S.decks.forEach(function(k){k.ids.forEach(function(i){inD[i]=1})});
+  S.packs=S.packs.filter(function(p){
+    var b=p.ids.length;
+    p.ids=p.ids.filter(function(i){return !(inD[i]||(S.owned&&S.owned[i])||(S.junk&&S.junk[i]))});
+    n+=b-p.ids.length;
+    return p.ids.length>0;
+  });
+  return n;
+}
 var S=load()||fresh();
+if(healPacks()&&ROLE!=='info'){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 SONGS=S.songs;
 var ST={tab:'packs',deckId:null,roadId:null,confirmRoadDel:false,q:'',sort:'new',gf:'all',open:null,radial:null,sheet:null,addq:'',confirmDel:false,confirmReset:false,auto:true,full:false};
 var SYNC={state:'connecting',msg:'',at:0,total:0,busy:false};
@@ -1407,6 +1421,7 @@ function cloudMerge(j){
   sndStop();ST.open=null;ST.radial=null;ST.rq='';ST.rmood=null;ST.ren=null;ST.rvib=null;ST.deckId=null;ST.roadId=null;ST.sheet=null;
   S=M;SONGS=S.songs;artCache={};planCache={};
   if(rowsCache)mergeRows(rowsCache);
+  healPacks();
   save();
   CLOUD.applying=false;
   CLOUD.meta.rev=j.rev;CLOUD.meta.t=j.t;CLOUD.dirty=true;CLOUD.paused=false;CLOUD.conflict=null;cloudMetaSave();
@@ -1503,6 +1518,7 @@ function applyRemote(j){
   sndStop();ST.open=null;ST.radial=null;ST.rq='';ST.rmood=null;ST.ren=null;ST.rvib=null;ST.deckId=null;ST.roadId=null;ST.sheet=null;
   S=st;SONGS=S.songs;artCache={};planCache={};
   if(rowsCache)mergeRows(rowsCache);
+  healPacks();
   save();
   CLOUD.applying=false;
   CLOUD.meta.rev=j.rev;CLOUD.meta.t=j.t;CLOUD.dirty=false;CLOUD.paused=false;cloudMetaSave();saveBase();
@@ -2832,6 +2848,7 @@ function mergeRows(rows){
   shuffle(fresh);
   var made=0;
   while(fresh.length){S.packs.push({id:S.nid++,ids:fresh.splice(0,PACK_SIZE)});made++}
+  if(healPacks())changed++;
   if(made||changed)save();
   return {packs:made,changed:changed};
 }
