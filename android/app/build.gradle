@@ -1,0 +1,57 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'app.cratedigger'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'app.cratedigger'
+        minSdk 26
+        targetSdk 34
+        versionCode Integer.parseInt((project.findProperty('vcode') ?: '1').toString())
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        release {
+            storeFile file('../crate-digger.keystore')
+            storePassword 'crate-digger'
+            keyAlias 'crate'
+            keyPassword 'crate-digger'
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs = ['src/main/assets', "${project.buildDir}/webassets"]
+        }
+    }
+}
+
+// The web app (repo root) is bundled into the APK as assets/web, so the first launch works with no connection.
+tasks.register('copyWeb', Copy) {
+    from('../..') {
+        include 'index.html', 'listen.html', 'manifest.webmanifest', 'data/*.json', 'icons/*.png'
+    }
+    into "${project.buildDir}/webassets/web"
+}
+preBuild.dependsOn 'copyWeb'

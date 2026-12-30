@@ -28,6 +28,7 @@ Design language: dark theme, generated "sleeve" art per genre when no real cover
 
 ```
 index.html            The entire app: HTML, CSS and JavaScript in one file (about 190 KB)
+android/               Android app for the Retroid Pocket Duo (section 4.12); built by .github/workflows/android.yml
 sw.js                 Service worker: app shell cache and offline media (section 4.11)
 manifest.webmanifest  PWA manifest (name, colours, icons)
 README.md             This file
@@ -198,7 +199,18 @@ Order of preference for a song snippet: Apple clip (`p` in data/spotify.json or 
 * **Installable offline app**: `sw.js` caches the shell (index.html, listen.html, manifest, icons) with network-first (4 s timeout) and cache fallback. Needs one online visit, then Add to Home screen / install. Media cache `crate-media-v1` is never versioned so app updates do not wipe it.
 * **Take offline** (More tab): downloads Apple 30 s clips and covers into the media cache for packs where EVERY song has a clip (no YouTube offline). Chips 10 / 25 / 50 / All, Stop, "Only offline packs" toggle (`crate-offonly`), and "Remove saved songs". While offline (or with the toggle on) `choosePack` only picks saved packs. Roughly half of all sealed packs are fully clipped. Cover and clip hosts (itunes.apple.com, mzstatic.com) are served from the media cache only; the CORS download is tried first and an opaque no-cors copy is the fallback (cannot be range-seeked as well).
 * **Controller / keyboard** (`PAD`, `padPress`): D-pad or left stick moves focus between buttons by position, A clicks, B or Escape goes back, X plays or stops the focused song (or the current card), a trigger previews while held, Y toggles auto preview, LB / RB switch tabs, Start taps the main button. Left / right on a slider changes it. Keyboard equivalents: arrows, Enter, Escape, X, Y, `[` and `]`. A `.gp-on` class (removed on any pointer press) shows a white focus ring. Listed on the More tab.
-* **Phase 2 (planned)**: native Android wrapper (APK built by GitHub Actions) for the Retroid Pocket Duo's two screens: card, art and clip on top, deck picker below.
+* **Phase 2**: see 4.12.
+
+### 4.12 Android app (two screens)
+
+`android/` is a small native shell (plain Android framework, no libraries, package `app.cratedigger`). Build: push a change under `android/` (or run the "Android APK" workflow by hand); GitHub Actions builds `crate-digger.apk` and publishes it as the `android-latest` release (stable link: `https://github.com/thisisntaron/crate-digger/releases/download/android-latest/crate-digger.apk`). Open that link in the Duo's browser and install (allow "install unknown apps" for the browser once). The APK is signed with `android/crate-digger.keystore` (password `crate-digger`, committed on purpose so every build has the same key and updates install over the old one; it protects nothing, so only install APKs you downloaded yourself from this release).
+
+* **Web code**: `index.html`, `listen.html`, the manifest and `data/*.json` are copied into the APK (`assets/web`), so the first launch works with no connection. On each launch, when online, `WebHost.updateAsync` fetches newer copies from the site (`https://thisisntaaronswebsite.com/crate-digger/`, falling back to the github.io address) with ETag checks into `files/web`, used from the next launch. A new APK wipes those downloads first. Only a change to the Java or the `Bus` protocol needs a new APK.
+* **Origin**: pages load from `https://appassets.androidplatform.net/` (served by `shouldInterceptRequest`), so localStorage works. The service worker is not registered in the app.
+* **Clips and covers offline**: requests to itunes.apple.com, mzstatic.com and ytimg.com go through the shell, which saves each file in `files/media` (with Range support) and serves it from there when there is no connection. "Take offline" just fetches the files so they get saved; "Remove saved songs" calls `Bus.clearMedia()`.
+* **Two screens**: `MainActivity` shows the app on the first display (`?role=top`). If `DisplayManager` has another display, `BottomScreen` (a `Presentation`) shows the same page as `?role=bottom`. The top page owns all state. It posts `{t:'state',...,s:S}` through `window.Bus.post` (debounced, on save and on overlay changes); the bottom page renders the deck picker from it (`bottomRender`, `fillRing`) and never saves. Taps on the forwarded actions (`BUSFWD`: ring-deck, ring-new, ring-junk, ring-recycle, next, next-song, toggle-play, auto-toggle, full-toggle, tear, again, done, skip, close-radial) are sent back as `{t:'act'}` and replayed on the top page as a click on a hidden button. Hold-to-preview on a deck sends `{t:'hold'}`. Search text and the energy / vibe bar stay local to the bottom page. The shell tells the top page `{t:'dual',on}` so it hides its own deck ring (`body.dual`).
+* **Controller**: the shell turns D-pad, A, B, X, Y, L1, R1, Start and L2 / R2 key events into `window.__pad(name)` / `window.__padTrig(on)`; Back acts as B.
+* Known gaps: "New deck" naming opens on the top screen; no Duo-specific layout yet; YouTube previews in the app are untested.
 
 ### 4.10 Genres (`GEN`)
 
@@ -350,6 +362,7 @@ These are Aaron's standing preferences for how the work is done:
 
 ## 12. Changelog (high level)
 
+* Android app for the Retroid Pocket Duo: bundled web code with auto update, disk-cached clips, bottom screen deck picker (section 4.12).
 * Offline mode (service worker, Take offline), 3-way cloud merge, controller and keyboard navigation (Phase 1 for the Retroid Pocket Duo).
 * Duplicate check (More tab review list, `tools/dupe_check.py` in the update run).
 * Angry merged into Angsty; Any vibe picks the vibe first; sort screen Recommended bar is now energy chips plus a vibe slider, energy first.

@@ -361,6 +361,10 @@ input.deckname{font:800 28px/1.1 var(--font-display);letter-spacing:-.015em;back
 .dupgh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
 .dupl .tt span{white-space:normal}
 .dupgh b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dual .rwrap .ring,.dual .rwrap .rsearch,.dual .dock .sortrow{display:none}
+.bottom header,.bottom main,.bottom .tabs,.bottom #layer-sheet{display:none!important}
+.bottom #layer-open{position:fixed;inset:0}
+.bidle{text-align:center;padding:24px}.bt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70vw}
 .gp-on :focus{outline:3px solid #fff;outline-offset:2px;border-radius:10px}
 .gp-on input[type=range]:focus{outline-offset:6px}
 .rmens{display:flex;gap:4px;margin-left:auto}
@@ -451,6 +455,9 @@ try{if(/[?&](listen|energy)=/.test(location.search)&&!/[?&]full=1/.test(location
 (function(){
 'use strict';
 
+/* two-screen mode (Android shell): the top WebView runs the app, the bottom one (?role=bottom) mirrors it and shows the deck picker */
+var ROLE=(function(){try{var r=new URLSearchParams(location.search).get('role');return r==='bottom'||r==='top'?r:null}catch(e){return null}})();
+function busPost(o){try{if(window.Bus)window.Bus.post(JSON.stringify(o))}catch(e){}}
 var KEY='crate-digger-v3';
 var AUTOKEY='crate-digger-auto',LONGKEY='crate-longclip';
 var NO='................';
@@ -514,7 +521,7 @@ function load(){
   }catch(e){}
   return null;
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(typeof cloudDirty==='function')cloudDirty()}
+function save(){if(ROLE==='bottom')return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(typeof cloudDirty==='function')cloudDirty();if(typeof busPush==='function')busPush()}
 var S=load()||fresh();
 SONGS=S.songs;
 var ST={tab:'packs',deckId:null,roadId:null,confirmRoadDel:false,q:'',sort:'new',gf:'all',open:null,radial:null,sheet:null,addq:'',confirmDel:false,confirmReset:false,auto:true,full:false};
@@ -979,6 +986,9 @@ function packReady(p){return p.ids.every(function(id){return OFFL.ids[id]})}
 function packOk(p){return !offOnly()||(packClipped(p)&&packReady(p))}
 function coverUrl(id){var x=SPX[id];return x&&x.u?x.u:null}
 function mediaStore(url){
+  if(window.Bus&&window.Bus.clearMedia){/* the Android shell caches media on disk itself while the request goes through */
+    return fetch(url).then(function(r){if(!r.ok)throw 0;return r.arrayBuffer()}).then(function(){return true},function(){return false});
+  }
   if(!window.caches)return Promise.resolve(false);
   return caches.open(MEDIA_CACHE).then(function(c){
     return c.match(url).then(function(m){
@@ -1035,6 +1045,7 @@ function offlineUsage(){
 function offlineClear(){
   if(!OFFL.clear){OFFL.clear=true;softRender();setTimeout(function(){OFFL.clear=false;softRender()},4000);return}
   OFFL.clear=false;OFFL.ids={};OFFL.t=0;offlineSave();
+  if(window.Bus&&window.Bus.clearMedia){try{window.Bus.clearMedia()}catch(e){}offlineUsage();softRender();toast('Offline songs removed');return}
   if(window.caches)caches.delete(MEDIA_CACHE).then(function(){offlineUsage();softRender();toast('Offline songs removed')});
 }
 function mb(n){return n<1048576?Math.round(n/1024)+' KB':(n/1048576).toFixed(n<1e8?1:0)+' MB'}
@@ -1055,7 +1066,7 @@ function offlineBox(){
   return '<div class="sync"><b>Take offline</b>'+body+'</div>';
 }
 window.addEventListener('online',function(){render()});window.addEventListener('offline',function(){render()});
-if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
+if('serviceWorker' in navigator&&!window.Bus)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
 try{ST.offOnly=localStorage.getItem('crate-offonly')==='1'}catch(e){}
 
 /* ---------- views ---------- */
@@ -2657,7 +2668,7 @@ function flipTap(){
   if(ST.auto)pvStart(c.id);
   placePlayer();setTimeout(placePlayer,80);
 }
-function renderOverlay(){renderOverlay0();placePlayer();setTimeout(placePlayer,80)}
+function renderOverlay(){renderOverlay0();placePlayer();setTimeout(placePlayer,80);if(typeof busPush==='function')busPush()}
 function renderOverlay0(){
   var el=$('#layer-open'),o=ST.open;
   lock();
@@ -2821,6 +2832,7 @@ function copyDeck(){
 
 /* press and hold a playlist tile: play a clip of a random song from it (songs with a real clip first) */
 function holdPlay(did){
+  if(ROLE==='bottom'){busPost({t:'hold',id:did});return}
   var d=S.decks.find(function(x){return x.id===did});if(!d)return;
   var ids=d.ids.filter(function(x){return SONGS[x]});if(!ids.length){toast('That playlist is empty');return}
   var now=CLIP.playing?CLIP.id:(snd.playing?snd.id:null);
@@ -3237,9 +3249,12 @@ function padPoll(){
   else if(!rt&&PAD.rt){PAD.rt=false;sndStop();updatePlayUi()}
   requestAnimationFrame(padPoll);
 }
-if(navigator.getGamepads)requestAnimationFrame(padPoll);
+if(navigator.getGamepads&&ROLE!=='bottom')requestAnimationFrame(padPoll);
+window.__pad=function(n){if(ROLE!=='bottom')padPress(n)};
+window.__padTrig=function(on){if(ROLE==='bottom')return;if(on&&!PAD.rt){PAD.rt=true;document.body.classList.add('gp-on');padPreview(false)}else if(!on&&PAD.rt){PAD.rt=false;sndStop();updatePlayUi()}};
 document.addEventListener('pointerdown',function(){document.body.classList.remove('gp-on')},true);
 document.addEventListener('keydown',function(e){
+  if(ROLE==='bottom')return;
   var t=e.target,tag=t&&t.tagName,txt=tag==='TEXTAREA'||tag==='SELECT'||(tag==='INPUT'&&t.type!=='range'&&t.type!=='button'&&t.type!=='checkbox');
   if(txt||e.ctrlKey||e.metaKey||e.altKey)return;
   var d={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[e.key];
@@ -3310,15 +3325,78 @@ function runDeepLink(dl){
     setTimeout(qlinkScroll,200);
   }
 }
+
+/* ---------- two screens: messages between the top app and the bottom controls ---------- */
+var BOT={m:null};
+var BUSFWD={'ring-deck':1,'ring-new':1,'ring-junk':1,'ring-recycle':1,'next':1,'next-song':1,'toggle-play':1,'auto-toggle':1,'full-toggle':1,'tear':1,'again':1,'done':1,'skip':1,'close-radial':1};
+var busT=null;
+function busState(){
+  var o=ST.open,ctx='idle',cur=curCardId(),last=false,nx=false;
+  if(ST.radial){ctx='radial';nx=nextInQueue()!==null}
+  else if(o){ctx=o.phase;if(o.phase==='cards')last=o.i===o.cards.length-1}
+  return {t:'state',ctx:ctx,cur:cur,last:last,nx:nx,left:S.packs.length,auto:ST.auto,full:ST.full,play:isPlaying(),s:S};
+}
+function busPush(){
+  if(ROLE!=='top'||!window.Bus)return;
+  clearTimeout(busT);busT=setTimeout(function(){busPost(busState())},90);
+}
+window.__bus=function(raw){
+  var m;try{m=JSON.parse(raw)}catch(e){return}
+  if(ROLE==='top'){
+    if(m.t==='hello'){busPush();return}
+    if(m.t==='dual'){document.body.classList.toggle('dual',!!m.on);busPush();return}
+    if(m.t==='hold'){holdPlay(+m.id);return}
+    if(m.t==='act'&&BUSFWD[m.act]){
+      var b=document.createElement('button');b.dataset.act=m.act;if(m.id!=null)b.dataset.id=m.id;
+      b.style.display='none';document.body.appendChild(b);b.click();b.remove();
+    }
+  }else if(ROLE==='bottom'&&m.t==='state'){
+    S=m.s;SONGS=S.songs;artCache={};planCache={};ST.auto=m.auto;ST.full=m.full;BOT.m=m;
+    bottomRender();
+  }
+};
+function bottomRender(){
+  var el=$('#layer-open'),m=BOT.m;if(!el||!m)return;
+  var typed=document.activeElement&&document.activeElement.id==='rsearch';
+  if(typed)return;
+  if(m.cur===null||m.cur===undefined||!SONGS[m.cur]){
+    ST.radial=null;
+    var msg='Open a pack or tap a card on the top screen.',btn='';
+    if(m.ctx==='sealed'){msg='A sealed pack is waiting on the top screen.';btn='<button class="btn primary" data-act="tear">Tear it open</button>'}
+    else if(m.ctx==='summary'){msg='Pack opened.';btn=(m.left?'<button class="btn primary" data-act="again">Open next pack ('+m.left+' left)</button>':'')+'<button class="btn" data-act="done">Done</button>'}
+    el.innerHTML='<div class="ov"><div class="stage"><div class="bidle"><p class="hint">'+msg+'</p><div class="row">'+btn+'</div></div></div></div>';
+    return;
+  }
+  var c=SONGS[m.cur];
+  ST.radial={id:m.cur};
+  var nextBtn=m.ctx==='cards'?'<button class="btn primary" data-act="next">'+(m.last?'Finish':'Next card')+'</button>':(m.nx?'<button class="btn primary" data-act="next-song">Next song</button>':'<button class="btn" disabled>Last card reached</button>');
+  el.innerHTML='<div class="ov"><div class="ov-top"><span class="mono bt">'+esc(c.t)+' · '+esc(c.a)+'</span><span class="tr">'+autoChip()+'</span></div>'
+    +'<div class="stage"><div class="radial" id="radial"><div class="rwrap"><input id="rsearch" class="rsearch" type="search" placeholder="Search playlists, artists, songs or genres" value="'+esc(ST.rq||'')+'" autocomplete="off"><div class="ring" id="ring"></div></div></div></div>'
+    +'<div class="dock">'+nextBtn+'<button class="btn" data-act="toggle-play">'+(m.play?'Stop preview':'Play preview')+'</button>'+sortRowHtml()+'</div></div>';
+  fillRing(m.cur,false);
+}
+if(ROLE==='bottom'){
+  document.addEventListener('click',function(e){
+    var t=e.target.closest&&e.target.closest('[data-act]');if(!t)return;
+    if(BUSFWD[t.dataset.act]){e.stopPropagation();e.preventDefault();busPost({t:'act',act:t.dataset.act,id:t.dataset.id==null?null:t.dataset.id})}
+  },true);
+}
 var DEEP=deepLink();
+if(ROLE==='bottom'){
+  document.body.classList.add('bottom');
+  loadArt();loadSpot();
+  busPost({t:'hello'});
+}else{
 render();
 loadArt();
 loadSpot();
 initYT();
 cloudLoad();
 var CLOUDDONE=CLOUD.cfg?Promise.resolve(cloudPull()).then(startSync,startSync):(startSync(),Promise.resolve());
+if(ROLE==='top')setTimeout(busPush,300);
+}
 /* use the copy saved on this device (no waiting for the cloud), but wait briefly for the YouTube id table */
-if(DEEP)Promise.race([YTMAPP,new Promise(function(ok){setTimeout(ok,4000)})]).then(function(){runDeepLink(DEEP)});
+if(DEEP&&ROLE!=='bottom')Promise.race([YTMAPP,new Promise(function(ok){setTimeout(ok,4000)})]).then(function(){runDeepLink(DEEP)});
 })();
 </script>
 </body>
