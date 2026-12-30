@@ -3319,7 +3319,9 @@ function padPoll(){
   requestAnimationFrame(padPoll);
 }
 if(navigator.getGamepads&&ROLE!=='info')requestAnimationFrame(padPoll);
-window.__pad=function(n){if(ROLE!=='info')padPress(n)};
+/* the Duo's face buttons are labelled Nintendo style (A right, B bottom, X top, Y left) but Android reports them by position, so A/B and X/Y are swapped here to match the labels */
+var PADLAB={A:'B',B:'A',X:'Y',Y:'X'};
+window.__pad=function(n){if(ROLE!=='info')padPress(PADLAB[n]||n)};
 window.__padTrig=function(on){if(ROLE==='info')return;if(on&&!PAD.rt){PAD.rt=true;document.body.classList.add('gp-on');padPreview(false)}else if(!on&&PAD.rt){PAD.rt=false;sndStop();updatePlayUi()}};
 document.addEventListener('pointerdown',function(){document.body.classList.remove('gp-on')},true);
 document.addEventListener('keydown',function(e){
@@ -3480,7 +3482,7 @@ function busPush(){
 window.__bus=function(raw){
   var m;try{m=JSON.parse(raw)}catch(e){return}
   if(ROLE==='main'){if(m.t==='hello'){document.body.classList.add('dual');lastBus='';busPush()}}
-  else if(ROLE==='info'&&m.t==='state')infoRender(m);
+  else if(ROLE==='info'&&m.t==='state'){infoRender(m);if(!window.__infoSeen){window.__infoSeen=1;try{window.Bus.post(JSON.stringify({t:'hello'}))}catch(e){}}}
 };
 function infoRender(m){
   var el=$('#layer-open');if(!el)return;
