@@ -21,6 +21,8 @@ nothing is pushed, and the next run continues where this one stopped.
 Other ways to run it:
     python3 crate_sync.py --setup     one-time setup: sheet link, secret phrase, GitHub sign-in, Desktop icon
     python3 crate_sync.py --dry-run   do the lookups and show the summary, but change nothing online
+    python3 crate_sync.py --hold-guesses   leave guesses from similar artists out of the sheet and only list them
+                                      (the nightly run on the home server uses this)
 
 Needs: the python3 and git that come with macOS, and the built-in sips tool. No installs, no keys.
 The sheet link and secret live only in ~/.crate-digger-sheet.json on this Mac; never commit or paste them.
@@ -297,6 +299,29 @@ def merge_art(art, extras, clips, vids):
     return got
 
 
+def merge_similar(old, new):
+    """Adds artists the old file lacks and keeps every entry it has, so a computer without
+    the Mac's saved Last.fm tags never drops the matches made from them."""
+    if old.get("v") != 1 or not old.get("s"):
+        return new
+    names = list(old["n"])
+    idx = {n: i for i, n in enumerate(names)}
+
+    def at(name):
+        if name not in idx:
+            idx[name] = len(names)
+            names.append(name)
+        return idx[name]
+
+    s = dict(old["s"])
+    have = {norm(old["n"][int(k)]) for k in s}
+    for k, sims in new["s"].items():
+        name = new["n"][int(k)]
+        if norm(name) not in have:
+            s[str(at(name))] = [[at(new["n"][i]), m] for i, m in sims]
+    return {"v": 1, "n": names, "s": s}
+
+
 # ---------- setup ----------
 def setup():
     say("Crate Digger one-time setup\n")
@@ -350,6 +375,7 @@ def main(argv):
     if "--setup" in argv:
         return setup()
     dry = "--dry-run" in argv
+    hold = "--hold-guesses" in argv
     offline = "--offline-test" in argv      # used only to test this script without the internet
     started = time.time()
     os.makedirs(RUN, exist_ok=True)
@@ -360,7 +386,7 @@ def main(argv):
     if not dry and not (cfg.get("url") and cfg.get("token")):
         raise SystemExit("Run the one-time setup first:  python3 %s --setup" % os.path.abspath(__file__))
     if subprocess.call(["which", "sips"], stdout=subprocess.DEVNULL) != 0:
-        raise SystemExit("This needs macOS's built-in sips tool (it shrinks the album covers).")
+        raise SystemExit("This needs the sips tool that shrinks album covers (built into macOS; the home server has a stand-in).")
 
     banner(1, "Getting the latest app from GitHub")
     dirty = [l for l in git("status", "--porcelain").stdout.splitlines()
@@ -423,6 +449,7 @@ def main(argv):
     new_sim = load_json(sim_out, {})
     if ok_sim and new_sim.get("v") == 1 and new_sim.get("s"):
         old = load_json(SIMILAR, {})
+        new_sim = merge_similar(old, new_sim)
         if len(new_sim["s"]) >= 0.9 * len(old.get("s") or {}):        # never swap in a much smaller file
             sim_added = len(new_sim["s"]) - len(old.get("s") or {})
             if new_sim != old and not dry:
@@ -439,7 +466,9 @@ def main(argv):
         for r in blank:
             g, how = found[r["vid"]]
             found_how[r["vid"]] = how
-            if g:
+            if g and hold and how.startswith("guess"):
+                missed.append("%s - %s (maybe %s; %s)" % (r["name"], r["song"], g, how))
+            elif g:
                 picks[r["vid"]] = g
                 if how.startswith("guess"):
                     guesses.append("%s - %s: %s (%s)" % (r["name"], r["song"], g, how[len("guess, "):]))
@@ -513,6 +542,8 @@ def main(argv):
     if no_clip:
         say("New songs with no Apple clip (they use the synth preview): " + ", ".join(r["name"] + " - " + r["song"] for r in no_clip[:12])
             + (" and %d more" % (len(no_clip) - 12) if len(no_clip) > 12 else ""))
+    if not (ok_art and ok_clip) and not offline:
+        report.append("Art or clip lookups did not finish.")
     for line in report:
         say("PROBLEM: " + line)
     if pushed:
